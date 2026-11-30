@@ -16,6 +16,7 @@ from fastapi import Depends, Header, HTTPException, Request
 from starlette.concurrency import run_in_threadpool
 
 from .blueprint_store import BlueprintStore
+from .expected_mounts import ExpectedMountsCache
 from .latest_image import LatestImageCache
 from .config import Settings, get_settings
 from .docker_inspect import Inspector
@@ -44,6 +45,10 @@ def get_latest_image_cache(request: Request) -> LatestImageCache:
     return request.app.state.latest_image
 
 
+def get_expected_mounts_cache(request: Request) -> ExpectedMountsCache:
+    return request.app.state.expected_mounts
+
+
 def get_activity_observer(request: Request) -> ActivityObserver:
     return request.app.state.activity_observer
 
@@ -62,6 +67,7 @@ StoreDep = Annotated[CatalogStore, Depends(get_store)]
 InspectorDep = Annotated[Inspector, Depends(get_inspector)]
 BlueprintStoreDep = Annotated[BlueprintStore, Depends(get_blueprint_store)]
 LatestImageDep = Annotated[LatestImageCache, Depends(get_latest_image_cache)]
+ExpectedMountsDep = Annotated[ExpectedMountsCache, Depends(get_expected_mounts_cache)]
 
 
 async def require_auth(

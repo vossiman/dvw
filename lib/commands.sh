@@ -285,6 +285,19 @@ cmd_status() {
       ui_status_warn "$id is running an image older than the blueprint, \`dvw pin-rebuild $id\` to update"
     done <<<"$DVW_OUTDATED_IDS"
   fi
+  _dvw_status_missing_mounts
+}
+
+_dvw_status_missing_mounts() {
+  local id
+  while IFS= read -r id; do
+    [[ -z "$id" ]] && continue
+    [[ -n "${DVW_PROBE_MOUNTS_RECREATE[$id]:-}" ]] &&
+      ui_status_warn "$id lacks mounts its devcontainer.json has: ${DVW_PROBE_MOUNTS_RECREATE[$id]}, \`dvw recreate $id\` to add them"
+    [[ -n "${DVW_PROBE_MOUNTS_ADD[$id]:-}" ]] &&
+      ui_status_warn "$id lacks mounts: ${DVW_PROBE_MOUNTS_ADD[$id]}, check its devcontainer.json against aicoding's, then \`dvw recreate $id\`"
+  done < <(printf '%s\n' "${!DVW_PROBE_MOUNTS_RECREATE[@]}" "${!DVW_PROBE_MOUNTS_ADD[@]}" | sort -u)
+  return 0
 }
 
 # uv check, extracted for testability. Returns 0 (ok) / 1 (warn).

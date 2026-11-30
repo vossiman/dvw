@@ -22,7 +22,7 @@ from textual.timer import Timer
 from textual.widgets import Footer, Input, Static, Tree
 from textual.widgets.tree import TreeNode
 
-from ..client import CatalogError, Workspace, WorkspaceWindows
+from ..client import CatalogError, Workspace, WorkspaceWindows, parse_missing_mounts
 from ..glyphs import glyph
 from ..palette import TOKYO
 from ..render import (
@@ -191,7 +191,8 @@ class MainScreen(Screen):
         text.append(w.id, style=f"bold {ACCENT}")
         text.append(f"  {w.short_repo}@{w.branch}", style=SUBTLE)
         text.append("  ")
-        text.append_text(state_cell(w.liveness, w.attached, w.image_current))
+        text.append_text(state_cell(w.liveness, w.attached, w.image_current,
+                                    len(w.missing_mounts)))
         if w.liveness not in ("stopped", "absent"):
             text.append(" · ", style=SUBTLE)
             text.append_text(activity_row_cell(w.activity))
@@ -333,15 +334,18 @@ class MainScreen(Screen):
         """Instant stand-in while no cached inspect data exists yet."""
         liveness = "unknown"
         image_current = None
+        missing = 0
         for w in self._workspaces:
             if w.id == ws_id:
                 liveness = w.liveness
                 image_current = w.image_current
+                missing = len(w.missing_mounts)
                 break
         text = Text()
         text.append(f" {ws_id}\n", style=f"bold {ACCENT}")
         text.append(" ")
-        text.append_text(state_cell(liveness, self._row_attached(ws_id), image_current))
+        text.append_text(state_cell(liveness, self._row_attached(ws_id), image_current,
+                                    missing))
         text.append("\n")
         attached = self._row_attached(ws_id)
         if attached >= 1:
@@ -353,12 +357,17 @@ class MainScreen(Screen):
         self.query_one("#inspect-body", Static).update(text)
 
     def _render_inspect(self, ws_id: str, data: dict) -> None:
+        # Inspect sees running containers only; the list also covers stopped ones.
+        row = next((w for w in self._workspaces if w.id == ws_id), None)
+        if row and row.liveness == "stopped" and not data.get("container_id"):
+            data = {**data, "liveness": row.liveness, "missing_mounts": row.missing_mounts}
         text = Text()
         text.append(f" {ws_id}\n", style=f"bold {ACCENT}")
         text.append(" ")
         text.append_text(state_cell(data.get("liveness", "unknown"),
                                     self._row_attached(ws_id),
-                                    _tri(data.get("image_current"))))
+                                    _tri(data.get("image_current")),
+                                    len(parse_missing_mounts(data.get("missing_mounts")))))
         text.append("\n")
         attached = self._row_attached(ws_id)
         if attached >= 1:

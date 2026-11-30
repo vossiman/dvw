@@ -6,7 +6,7 @@ import time
 
 from rich.text import Text
 
-from .client import WindowInfo, ACTIVITY_REASONS, parse_activity
+from .client import WindowInfo, ACTIVITY_REASONS, parse_activity, parse_missing_mounts
 from .glyphs import glyph
 from .palette import TOKYO
 
@@ -31,15 +31,18 @@ def liveness_cell(liveness: str) -> Text:
 
 
 def state_cell(liveness: str, attached: int = 0,
-               image_current: bool | None = None) -> Text:
+               image_current: bool | None = None,
+               missing_mounts: int = 0) -> Text:
     """liveness_cell plus `⇄ N` for attached clients and `⬆` when the
-    container is not on the newest image. Tri-state on purpose: None
+    container is not on the newest image, `⚠` when it lacks mounts. Tri-state on purpose: None
     (unknown) renders nothing, only an actual False earns the badge."""
     text = liveness_cell(liveness)
     if attached >= 1 and liveness in ("alive", "stale"):
         text.append(f" {glyph('⇄', str(attached))}", style=f"bold {ACCENT}")
     if image_current is False:
         text.append(f" {glyph('⬆', 'outdated')}", style=f"bold {YELLOW}")
+    if missing_mounts:
+        text.append(f" {glyph('⚠', 'mounts')}", style=f"bold {YELLOW}")
     return text
 
 
@@ -112,6 +115,12 @@ def inspect_lines(data: dict, now: int | None = None) -> list[tuple[str, str]]:
         ("agents", agents_line(data.get("agents") or [], now if now is not None else int(time.time()))),
         ("git", git_line(data.get("git"))),
     ]
+    for m in parse_missing_mounts(data.get("missing_mounts")):
+        target = m["target"]
+        if target.startswith("/home/codespace/"):
+            target = "~/" + target.removeprefix("/home/codespace/")
+        fix = "recreate" if m.get("in_repo") is True else "check devcontainer.json, then recreate"
+        pairs.append(("missing", f"{target} ({fix})"))
     for m in data.get("bind_mounts", []):
         rw = "rw" if m.get("rw", True) else "ro"
         pairs.append(("mount", f"{m['source']} → {m['destination']} ({rw})"))

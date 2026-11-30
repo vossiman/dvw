@@ -150,12 +150,12 @@ def test_containers_status_defaults_to_all(client, inspector):
                          "container_id": "c1", "devpod_uid": None,
                          "running_siblings": 0, "attached": 2,
                          "image_digest": None, "latest_image": None,
-                         "image_current": None},
+                         "image_current": None, "missing_mounts": None},
                         {"id": "b", "liveness": "alive",
                          "container_id": "c2", "devpod_uid": None,
                          "running_siblings": 0, "attached": 0,
                          "image_digest": None, "latest_image": None,
-                         "image_current": None}]
+                         "image_current": None, "missing_mounts": None}]
 
 
 def test_containers_orphans(client, inspector):

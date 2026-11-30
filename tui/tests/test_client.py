@@ -59,13 +59,16 @@ async def test_workspaces_with_status_merges_image_current():
     def handler(request):
         if request.url.path == "/v1/containers/status":
             return httpx.Response(200, json=[
-                {"id": "alpha", "liveness": "alive", "image_current": False},
+                {"id": "alpha", "liveness": "alive", "image_current": False,
+                 "missing_mounts": [{"target": "/m", "in_repo": True}]},
                 {"id": "beta", "liveness": "stopped"},
             ])
         return ok_handler(request)
     ws = await make_client(handler).workspaces_with_status()
     by_id = {w.id: w for w in ws}
     assert by_id["alpha"].image_current is False
+    assert [m["target"] for m in by_id["alpha"].missing_mounts] == ["/m"]
+    assert by_id["beta"].missing_mounts == []
     assert by_id["beta"].image_current is None
 
 

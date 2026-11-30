@@ -465,3 +465,17 @@ async def test_inspect_renders_from_cache_instantly(fake_client):
         await pilot.pause()  # before the debounce — no fetch yet
         assert "devpod-alpha" in str(app.query_one("#inspect-body").content)
         assert len(fake_client.inspect_calls) == baseline
+
+
+async def test_inspect_pane_names_missing_mounts_of_a_stopped_workspace(fake_client):
+    app = DvwApp(client=fake_client)
+    async with app.run_test() as pilot:
+        await pilot.pause()
+        screen = app.screen
+        ws = screen._workspaces[0]
+        ws.missing_mounts = [{"target": "/home/codespace/.gemini", "in_repo": True}]
+        ws.liveness = "stopped"
+        screen._render_inspect(ws.id, {"liveness": "absent", "container_id": None})
+        shown = str(screen.query_one("#inspect-body").content)
+        assert "~/.gemini (recreate)" in shown and "mounts" in shown
+        assert "stopped" in shown and "absent" not in shown

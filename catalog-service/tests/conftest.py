@@ -9,6 +9,7 @@ from app.config import Settings
 from app.deps import (
     get_activity_observer,
     get_blueprint_store,
+    get_expected_mounts_cache,
     get_inspector,
     get_latest_image_cache,
     get_settings,
@@ -48,13 +49,13 @@ class FakeInspector:
     def resolve(self, ws_id: str) -> CanonicalContainer:
         return self.resolutions.get(ws_id, CanonicalContainer(workspace_id=ws_id))
 
-    def inspect(self, ws_id: str, latest=None) -> ContainerInspect:
+    def inspect(self, ws_id: str, latest=None, expected=None) -> ContainerInspect:
         return self.inspections.get(ws_id, ContainerInspect(workspace_id=ws_id))
 
     def siblings(self, ws_id: str) -> list:
         return self.sibling_map.get(ws_id, [])
 
-    def status_many(self, ids, latest=None):
+    def status_many(self, ids, latest=None, expected=None):
         out = []
         for i in ids:
             s = self.statuses.get(i, WorkspaceStatus(id=i, liveness="absent"))
@@ -78,6 +79,15 @@ class FakeLatestImage:
     value: str | None = None
 
     def get_cached(self) -> str | None:
+        return self.value
+
+
+class FakeExpectedMounts:
+    """No-network stand-in for ExpectedMountsCache."""
+
+    value: frozenset[str] | None = None
+
+    def get_cached(self) -> frozenset[str] | None:
         return self.value
 
 
@@ -125,6 +135,7 @@ def client(settings, store, blueprint_store, inspector, latest_image):
     app.dependency_overrides[get_blueprint_store] = lambda: blueprint_store
     app.dependency_overrides[get_inspector] = lambda: inspector
     app.dependency_overrides[get_latest_image_cache] = lambda: latest_image
+    app.dependency_overrides[get_expected_mounts_cache] = FakeExpectedMounts
     observer = ActivityObserver()
     stopper = Stopper(observer, inspector, enforce=False)
     app.dependency_overrides[get_activity_observer] = lambda: observer

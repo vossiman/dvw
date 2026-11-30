@@ -563,6 +563,12 @@ declare -gA DVW_PROBE_SIBLINGS=()
 # servers or when the comparison could not be made. Never treat absence as
 # "false" - only the literal string "false" marks a workspace outdated.
 declare -gA DVW_PROBE_IMAGE_CURRENT=()
+# Mounts of the canonical devcontainer.json the container lacks, keyed by
+# workspace id, as "~/.gemini, ~/.t3-envs". RECREATE: the checkout's own file
+# already has them. ADD: it does not, or it could not be read. Unset for old
+# servers and whenever the comparison could not be made.
+declare -gA DVW_PROBE_MOUNTS_RECREATE=()
+declare -gA DVW_PROBE_MOUNTS_ADD=()
 
 # Wrapper for `devpod up <id> [args...]` with a safety check.
 #

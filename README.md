@@ -258,6 +258,7 @@ Updates fall into these cases:
 
 - **New tooling or aiCodingBaseSetup configuration — no rebuild.** The common updater checks tested releases on its six-hour schedule, catches up after startup, and applies safe updates. `aicoding-status` reports the shared result record; `dvw update` asks the same worker to run one pass immediately.
 - **Updated `devcontainer.json` (mounts/provisioning) — needs rebuild.** Mounts are fixed at container-create time, so from the laptop: `dvw recreate <id>`.
+- **Missing mounts.** A container keeps the mounts it was created with, so it can run the newest image and still lack one added later. For each catalogued workspace the catalog compares its container with aicoding's canonical `devcontainer.json` (at the newest `main` commit with passing tests); `dvw status` and the TUI (`⚠ mounts`) name what is missing and whether the repo's file already has it (recreate is enough) or should be checked first. Nothing is shown when the canonical file was never read (after that, the last good list is kept through an outage), when a container has none of its mounts, or when duplicate containers leave the workspace ambiguous.
 - **New base image.** Workspaces use `devbox-base:latest`, which the build workflow moves only after its smoke test passes. When the ⬆ badge (status output) or "outdated" label (TUI) appears, run `dvw rebuild <id>`: it pulls `:latest` on the provider and recreates. Nothing rebuilds workspaces automatically.
 
 ## Multi-machine sync model

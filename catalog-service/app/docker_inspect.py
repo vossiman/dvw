@@ -25,6 +25,7 @@ import requests
 from docker.models.containers import Container
 
 from .config import Settings
+from .expected_mounts import missing_mounts
 from .latest_image import LatestImage, image_current
 from .models import (
     AgentProc,
@@ -66,6 +67,11 @@ def _workspace_mount(mounts: list[dict], prefix: str) -> dict | None:
     return None
 
 
+def _source_of(mounts: list[dict], destination: str) -> str | None:
+    return next((m.get("Source") for m in mounts
+                 if m.get("Destination") == destination), None)
+
+
 _DIGEST_RE = re.compile(r"sha256:[0-9a-f]{64}")
 
 
@@ -88,10 +94,12 @@ class Inspector(Protocol):
     def ping(self) -> bool: ...
     def resolve(self, ws_id: str) -> CanonicalContainer: ...
     def inspect(
-        self, ws_id: str, latest: LatestImage | None = None
+        self, ws_id: str, latest: LatestImage | None = None,
+        expected: frozenset[str] | None = None,
     ) -> ContainerInspect: ...
     def status_many(
-        self, ids: list[str], latest: LatestImage | None = None
+        self, ids: list[str], latest: LatestImage | None = None,
+        expected: frozenset[str] | None = None,
     ) -> list[WorkspaceStatus]: ...
     def siblings(self, ws_id: str) -> list[SiblingContainer]: ...
     def orphans(self, catalog_ids: set[str]) -> list[Orphan]: ...
@@ -451,7 +459,8 @@ class DockerInspector:
     # ---- deep inspect -----------------------------------------------------
 
     def inspect(
-        self, ws_id: str, latest: LatestImage | None = None
+        self, ws_id: str, latest: LatestImage | None = None,
+        expected: frozenset[str] | None = None,
     ) -> ContainerInspect:
         # One memo for the whole request: resolve()'s tie-break exec and the
         # snapshot read below are the same exec on the same container.
@@ -504,6 +513,8 @@ class DockerInspector:
         info.image_digest = a.get("Image") or None
         info.latest_image = latest.ref if latest else None
         info.image_current = image_current(_running_digests(a), latest)
+        info.missing_mounts = missing_mounts(
+            mounts, expected, _source_of(mounts, self._target_dest(ws_id)))
         if info.running:
             cpu, mem, mem_limit, mem_pct = self._cpu_mem(c)
             info.cpu_pct, info.mem_bytes = cpu, mem
@@ -732,7 +743,8 @@ class DockerInspector:
             return dict(attached)
 
     def status_many(
-        self, ids: list[str], latest: LatestImage | None = None
+        self, ids: list[str], latest: LatestImage | None = None,
+        expected: frozenset[str] | None = None,
     ) -> list[WorkspaceStatus]:
         # Group containers per destination in one pass over devpod
         # containers, then answer each id locally. Running containers keep
@@ -740,6 +752,7 @@ class DockerInspector:
         # stopped ones only need a representative for liveness.
         running_by_dest: dict[str, list[Container]] = {}
         stopped_by_dest: dict[str, Container] = {}
+        ambiguous: set[str] = set()
         prefix = self._settings.workspace_mount_prefix
         for c in self._devpod_containers():
             wid = _ws_id_from_mounts(c.attrs.get("Mounts", []), prefix)
@@ -748,7 +761,9 @@ class DockerInspector:
             if c.status == "running":
                 running_by_dest.setdefault(wid, []).append(c)
             else:
-                stopped_by_dest.setdefault(wid, c)
+                if stopped_by_dest.setdefault(wid, c) is not c:
+                    ambiguous.add(wid)
+        ambiguous -= running_by_dest.keys()
 
         # Pick each workspace's container with the same canonical policy as
         # attach/windows, so container_id/attached can never come from the
@@ -772,6 +787,8 @@ class DockerInspector:
                 # sibling reports the same liveness here and running_siblings
                 # already flags the duplication — keep the first listed.
                 selected[ws_id] = canonical if canonical else running[0]
+                if canonical is None:
+                    ambiguous.add(ws_id)
             elif ws_id in stopped_by_dest:
                 selected[ws_id] = stopped_by_dest[ws_id]
 
@@ -797,6 +814,7 @@ class DockerInspector:
         for ws_id in ids:
             c = selected.get(ws_id)
             attrs = c.attrs if c else {}
+            mounts = attrs.get("Mounts", [])
             out.append(
                 WorkspaceStatus(
                     id=ws_id,
@@ -808,6 +826,9 @@ class DockerInspector:
                     image_digest=attrs.get("Image") or None,
                     latest_image=latest.ref if latest else None,
                     image_current=image_current(_running_digests(attrs), latest),
+                    # No advice about a container the resolver refused to pick.
+                    missing_mounts=None if ws_id in ambiguous else missing_mounts(
+                        mounts, expected, _source_of(mounts, self._target_dest(ws_id))),
                 )
             )
         return out

@@ -18,6 +18,7 @@ from . import __version__
 from .activity import ActivityObserver
 from .activity_history import ActivityHistory
 from .blueprint_store import BlueprintStore
+from .expected_mounts import ExpectedMountsCache
 from .latest_image import LatestImageCache
 from .config import get_settings
 from .deps import invalidate_resolve_cache, require_auth
@@ -70,6 +71,9 @@ async def lifespan(app: FastAPI):
     )
     app.state.latest_image = LatestImageCache(
         settings.latest_image, settings.latest_image_ttl)
+    app.state.expected_mounts = ExpectedMountsCache(
+        settings.canonical_repo, settings.canonical_devcontainer_url,
+        settings.canonical_devcontainer_ttl)
     # Docker client is created here, not at import time, so the module imports
     # (and tests) don't require a running daemon.
     app.state.inspector = DockerInspector(settings)
