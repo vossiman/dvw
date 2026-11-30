@@ -474,6 +474,8 @@ async def test_inspect_pane_names_missing_mounts_of_a_stopped_workspace(fake_cli
         screen = app.screen
         ws = screen._workspaces[0]
         ws.missing_mounts = [{"target": "/home/codespace/.gemini", "in_repo": True}]
-        screen._render_inspect(ws.id, {"liveness": "stopped", "container_id": None})
+        ws.liveness = "stopped"
+        screen._render_inspect(ws.id, {"liveness": "absent", "container_id": None})
         shown = str(screen.query_one("#inspect-body").content)
         assert "~/.gemini (recreate)" in shown and "mounts" in shown
+        assert "stopped" in shown and "absent" not in shown

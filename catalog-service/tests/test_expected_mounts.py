@@ -92,13 +92,15 @@ def test_fetch_reads_string_and_object_mounts(monkeypatch):
 
 
 def test_failed_or_empty_fetch_is_unknown_and_keeps_the_last_good_list(monkeypatch):
-    answers = [json.dumps({"mounts": ["target=/a"]}).encode(), b"{}", b"not json"]
+    answers = [json.dumps({"mounts": ["target=/a"]}).encode(), b"{}", b"not json",
+               b'{"mounts": []}']
     monkeypatch.setattr(em.urllib.request, "urlopen",
                         lambda url, timeout: Response(answers.pop(0)))
     cache = em.ExpectedMountsCache("o/r", "https://x", ttl=0.0)
     assert cache.get() == {"/a"}
     assert cache.get() == {"/a"}
     assert cache.get() == {"/a"}
+    assert cache.get() == frozenset()  # an explicitly empty list is an answer
     monkeypatch.setattr(em, "fetch", lambda url: (_ for _ in ()).throw(OSError("down")))
     assert em.ExpectedMountsCache("o/r", "https://x", 900.0).get() is None
 
@@ -178,3 +180,33 @@ def test_ambiguous_siblings_get_no_mount_advice(monkeypatch):
         c.attrs["Mounts"] += have(".claude")
     row = _inspector(cs, monkeypatch).status_many(["a"], None, EXPECTED)[0]
     assert row.running_siblings == 2 and row.missing_mounts is None
+
+
+def test_directory_at_the_config_path_leaks_no_descriptor(tmp_path):
+    (tmp_path / ".devcontainer" / "devcontainer.json").mkdir(parents=True)
+    before = len(os.listdir("/proc/self/fd"))
+    for _ in range(20):
+        assert em.missing_mounts(have(".claude"), EXPECTED, str(tmp_path))[0].in_repo is None
+    assert len(os.listdir("/proc/self/fd")) == before
+
+
+def test_failed_override_fetch_never_logs_the_url(monkeypatch, caplog):
+    monkeypatch.setattr(em.urllib.request, "urlopen",
+                        lambda url, timeout: Response(b"{}"))
+    assert em.ExpectedMountsCache("o/r", "https://x/f?sig=SIGNATURE", 9.0).get() is None
+    assert caplog.text and "SIGNATURE" not in caplog.text
+
+
+def test_stopped_duplicates_get_no_mount_advice(monkeypatch):
+    from tests.test_resolver import FakeContainer, _inspector
+
+    def stopped(i, dest):
+        c = FakeContainer(f"c{i}", f"n{i}", f"u{i}", dest, status="exited")
+        c.attrs["Mounts"] += have(".claude")
+        return c
+
+    insp = _inspector([stopped(1, "/workspaces/a"), stopped(2, "/workspaces/a"),
+                       stopped(3, "/workspaces/b")], monkeypatch)
+    res = {s.id: s for s in insp.status_many(["a", "b"], None, EXPECTED)}
+    assert res["a"].liveness == "stopped" and res["a"].missing_mounts is None
+    assert len(res["b"].missing_mounts) == 1

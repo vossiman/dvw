@@ -54,15 +54,16 @@ def qualified_url(repo: str) -> str:
 
 
 def fetch(url: str) -> frozenset[str]:
-    targets = _targets(_get_json(url))
-    if not targets:
-        raise ValueError(f"no mounts in {url}")
-    return targets
+    doc = _get_json(url)
+    if not isinstance(doc, dict) or not isinstance(doc.get("mounts"), list):
+        raise ValueError("the canonical devcontainer.json has no mounts list")
+    return _targets(doc)
 
 
 class ExpectedMountsCache(BackgroundCache[frozenset[str]]):
     def __init__(self, repo: str, url: str | None, ttl: float) -> None:
-        super().__init__(f"canonical mounts {url or repo}", ttl)
+        # Never the URL: an override may carry an access signature.
+        super().__init__(f"canonical mounts of {repo}", ttl)
         self._repo = repo
         self._url = url
 
@@ -93,10 +94,15 @@ def _repo_targets(source: str | None) -> frozenset[str] | None:
     """
     for parts in _FILES if source else ():
         try:
-            with os.fdopen(_open_beneath(source, parts), "rb") as f:
-                if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+            fd = _open_beneath(source, parts)
+            try:
+                # fdopen of a directory raises without closing the descriptor.
+                if not stat.S_ISREG(os.fstat(fd).st_mode):
                     return None
-                return _targets(json.loads(f.read(_MAX_BYTES)))
+                with os.fdopen(fd, "rb", closefd=False) as f:
+                    return _targets(json.loads(f.read(_MAX_BYTES)))
+            finally:
+                os.close(fd)
         except FileNotFoundError:
             continue
         except (OSError, ValueError, RecursionError):  # JSONC counts as unknown

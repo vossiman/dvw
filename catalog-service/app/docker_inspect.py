@@ -752,6 +752,7 @@ class DockerInspector:
         # stopped ones only need a representative for liveness.
         running_by_dest: dict[str, list[Container]] = {}
         stopped_by_dest: dict[str, Container] = {}
+        ambiguous: set[str] = set()
         prefix = self._settings.workspace_mount_prefix
         for c in self._devpod_containers():
             wid = _ws_id_from_mounts(c.attrs.get("Mounts", []), prefix)
@@ -760,7 +761,9 @@ class DockerInspector:
             if c.status == "running":
                 running_by_dest.setdefault(wid, []).append(c)
             else:
-                stopped_by_dest.setdefault(wid, c)
+                if stopped_by_dest.setdefault(wid, c) is not c:
+                    ambiguous.add(wid)
+        ambiguous -= running_by_dest.keys()
 
         # Pick each workspace's container with the same canonical policy as
         # attach/windows, so container_id/attached can never come from the
@@ -768,7 +771,6 @@ class DockerInspector:
         # the common single-candidate case stays exec-free.
         memo: dict[str, Snapshot] = {}
         selected: dict[str, Container] = {}
-        ambiguous: set[str] = set()
         for ws_id in dict.fromkeys(ids):
             running = running_by_dest.get(ws_id, [])
             if len(running) == 1:
