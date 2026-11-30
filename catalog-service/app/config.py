@@ -88,9 +88,9 @@ class Settings(BaseSettings):
     latest_image_ttl: float = 900.0
 
     # The canonical devcontainer.json, whose mounts every workspace should have.
-    canonical_devcontainer_url: str = (
-        "https://raw.githubusercontent.com/vossiman/aiCodingBaseSetup/main/devcontainer.json"
-    )
+    # Read at the newest main commit whose tests passed; the URL overrides that.
+    canonical_repo: str = "vossiman/aiCodingBaseSetup"
+    canonical_devcontainer_url: str | None = None
     canonical_devcontainer_ttl: float = 900.0
 
     @property

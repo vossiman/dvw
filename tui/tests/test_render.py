@@ -195,10 +195,10 @@ def test_inspect_lines_name_missing_mounts_and_the_fix():
     pairs = inspect_lines({"missing_mounts": [
         {"target": "/home/codespace/.gemini", "in_repo": True},
         {"target": "/home/codespace/.t3-envs", "in_repo": False},
-        {"target": "/x", "in_repo": None}]}, now=0)
+        {"target": "/opt/home/codespace/x", "in_repo": None}]}, now=0)
     assert [v for k, v in pairs if k == "missing"] == [
         "~/.gemini (recreate)",
         "~/.t3-envs (check devcontainer.json, then recreate)",
-        "/x (check devcontainer.json, then recreate)"]
+        "/opt/home/codespace/x (check devcontainer.json, then recreate)"]
     for unknown in ({}, {"missing_mounts": None}, {"missing_mounts": "x"}):
         assert not [k for k, _ in inspect_lines(unknown, now=0) if k == "missing"]

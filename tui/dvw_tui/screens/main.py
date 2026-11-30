@@ -357,6 +357,10 @@ class MainScreen(Screen):
         self.query_one("#inspect-body", Static).update(text)
 
     def _render_inspect(self, ws_id: str, data: dict) -> None:
+        # Inspect sees running containers only; the list also covers stopped ones.
+        if not data.get("container_id"):
+            row = next((w for w in self._workspaces if w.id == ws_id), None)
+            data = {**data, "missing_mounts": row.missing_mounts if row else None}
         text = Text()
         text.append(f" {ws_id}\n", style=f"bold {ACCENT}")
         text.append(" ")

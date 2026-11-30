@@ -19,7 +19,8 @@ from .models import MissingMount
 _FETCH_TIMEOUT = 5.0
 _MAX_BYTES = 256 * 1024
 _TARGET_RE = re.compile(r"(?:^|,)(?:target|destination|dst)=([^,]+)")
-_FILES = (".devcontainer/devcontainer.json", ".devcontainer.json")
+_SHA_RE = re.compile(r"[0-9a-f]{40}")
+_FILES = ((".devcontainer", "devcontainer.json"), (".devcontainer.json",))
 
 
 def _targets(doc: object) -> frozenset[str]:
@@ -36,44 +37,70 @@ def _targets(doc: object) -> frozenset[str]:
     return frozenset(out)
 
 
-def fetch(url: str) -> frozenset[str]:
+def _get_json(url: str) -> object:
     with urllib.request.urlopen(url, timeout=_FETCH_TIMEOUT) as resp:  # noqa: S310
-        targets = _targets(json.loads(resp.read(_MAX_BYTES)))
+        return json.loads(resp.read(_MAX_BYTES))
+
+
+def qualified_url(repo: str) -> str:
+    """The file at the newest main commit whose tests passed, the one dvw seeds."""
+    doc = _get_json(
+        f"https://api.github.com/repos/{repo}/actions/workflows/tests.yml/runs"
+        "?branch=main&event=push&status=success&per_page=1")
+    sha = doc["workflow_runs"][0]["head_sha"]
+    if not isinstance(sha, str) or not _SHA_RE.fullmatch(sha):
+        raise ValueError(f"GitHub returned an invalid commit: {sha!r}")
+    return f"https://raw.githubusercontent.com/{repo}/{sha}/devcontainer.json"
+
+
+def fetch(url: str) -> frozenset[str]:
+    targets = _targets(_get_json(url))
     if not targets:
         raise ValueError(f"no mounts in {url}")
     return targets
 
 
 class ExpectedMountsCache(BackgroundCache[frozenset[str]]):
-    def __init__(self, url: str, ttl: float) -> None:
-        super().__init__(f"canonical mounts {url}", ttl)
+    def __init__(self, repo: str, url: str | None, ttl: float) -> None:
+        super().__init__(f"canonical mounts {url or repo}", ttl)
+        self._repo = repo
         self._url = url
 
     def _load(self) -> frozenset[str]:
-        return fetch(self._url)
+        return fetch(self._url or qualified_url(self._repo))
+
+
+def _open_beneath(root: str, parts: tuple[str, ...]) -> int:
+    """Open root/parts without following a symlink below root."""
+    base = os.O_RDONLY | os.O_CLOEXEC
+    fd = os.open(root, base | os.O_DIRECTORY)
+    for i, part in enumerate(parts):
+        last = i == len(parts) - 1
+        flags = base | os.O_NOFOLLOW | (os.O_NONBLOCK if last else os.O_DIRECTORY)
+        try:
+            child = os.open(part, flags, dir_fd=fd)
+        finally:
+            os.close(fd)
+        fd = child
+    return fd
 
 
 def _repo_targets(source: str | None) -> frozenset[str] | None:
     """Mount targets in the checkout's own devcontainer file, None when unknown.
 
     The checkout is written from inside the container, so only a regular file
-    of bounded size is read and nothing but known targets leaves this module.
+    of bounded size inside it is read, and only known targets leave this module.
     """
-    for name in _FILES if source else ():
+    for parts in _FILES if source else ():
         try:
-            fd = os.open(os.path.join(source, name),
-                         os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+            with os.fdopen(_open_beneath(source, parts), "rb") as f:
+                if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+                    return None
+                return _targets(json.loads(f.read(_MAX_BYTES)))
         except FileNotFoundError:
             continue
-        except OSError:
+        except (OSError, ValueError, RecursionError):  # JSONC counts as unknown
             return None
-        with os.fdopen(fd, "rb") as f:
-            if not stat.S_ISREG(os.fstat(fd).st_mode):
-                return None
-            try:
-                return _targets(json.loads(f.read(_MAX_BYTES)))
-            except (ValueError, RecursionError):  # JSONC, or not JSON at all
-                return None
     return None
 
 

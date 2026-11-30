@@ -95,12 +95,12 @@ def test_failed_or_empty_fetch_is_unknown_and_keeps_the_last_good_list(monkeypat
     answers = [json.dumps({"mounts": ["target=/a"]}).encode(), b"{}", b"not json"]
     monkeypatch.setattr(em.urllib.request, "urlopen",
                         lambda url, timeout: Response(answers.pop(0)))
-    cache = em.ExpectedMountsCache("https://x", ttl=0.0)
+    cache = em.ExpectedMountsCache("o/r", "https://x", ttl=0.0)
     assert cache.get() == {"/a"}
     assert cache.get() == {"/a"}
     assert cache.get() == {"/a"}
     monkeypatch.setattr(em, "fetch", lambda url: (_ for _ in ()).throw(OSError("down")))
-    assert em.ExpectedMountsCache("https://x", 900.0).get() is None
+    assert em.ExpectedMountsCache("o/r", "https://x", 900.0).get() is None
 
 
 def test_status_many_reports_missing_mounts(monkeypatch, tmp_path):
@@ -116,3 +116,65 @@ def test_status_many_reports_missing_mounts(monkeypatch, tmp_path):
     assert res["b"].missing_mounts == []
     assert res["gone"].missing_mounts is None
     assert insp.status_many(["a"])[0].missing_mounts is None
+
+
+def test_default_list_comes_from_the_newest_commit_with_passing_tests(monkeypatch):
+    sha, seen = "a" * 40, []
+
+    def urlopen(url, timeout):
+        seen.append(url)
+        doc = ({"workflow_runs": [{"head_sha": sha}]} if "api.github.com" in url
+               else {"mounts": ["target=/a"]})
+        return Response(json.dumps(doc).encode())
+
+    monkeypatch.setattr(em.urllib.request, "urlopen", urlopen)
+    assert em.ExpectedMountsCache("o/r", None, 900.0).get() == {"/a"}
+    assert "branch=main" in seen[0] and "status=success" in seen[0]
+    assert seen[1] == f"https://raw.githubusercontent.com/o/r/{sha}/devcontainer.json"
+
+
+@pytest.mark.parametrize("runs", [[], [{"head_sha": "main"}], [{}]])
+def test_no_qualified_commit_is_unknown(monkeypatch, runs):
+    monkeypatch.setattr(em.urllib.request, "urlopen", lambda url, timeout: Response(
+        json.dumps({"workflow_runs": runs}).encode()))
+    assert em.ExpectedMountsCache("o/r", None, 900.0).get() is None
+
+
+def test_symlinked_devcontainer_directory_is_not_followed(tmp_path):
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "devcontainer.json").write_text(json.dumps({"mounts": [f"target={H}.gemini"]}))
+    checkout = tmp_path / "checkout"
+    checkout.mkdir()
+    (checkout / ".devcontainer").symlink_to(outside)
+    assert em.missing_mounts(have(".claude"), EXPECTED, str(checkout))[0].in_repo is None
+
+
+def test_read_error_in_one_checkout_is_unknown_not_a_failure(tmp_path, monkeypatch):
+    src = repo(tmp_path, ".gemini")
+
+    def broken(fd):
+        raise OSError(5, "EIO")
+
+    monkeypatch.setattr(em.os, "fstat", broken)
+    assert em.missing_mounts(have(".claude"), EXPECTED, src)[0].in_repo is None
+
+
+def test_nested_mount_listed_first_does_not_hide_the_checkout(monkeypatch, tmp_path):
+    from tests.test_resolver import FakeContainer, _inspector
+
+    c = FakeContainer("c1", "n1", "u1", "/workspaces/a", source=repo(tmp_path, ".gemini"))
+    c.attrs["Mounts"] = [{"Destination": "/workspaces/a/cache", "Source": "/nowhere"},
+                         *c.attrs["Mounts"], *have(".claude")]
+    insp = _inspector([c], monkeypatch)
+    assert insp.status_many(["a"], None, EXPECTED)[0].missing_mounts[0].in_repo is True
+
+
+def test_ambiguous_siblings_get_no_mount_advice(monkeypatch):
+    from tests.test_resolver import FakeContainer, _inspector
+
+    cs = [FakeContainer(f"c{i}", f"n{i}", f"u{i}", "/workspaces/a") for i in (1, 2)]
+    for c in cs:
+        c.attrs["Mounts"] += have(".claude")
+    row = _inspector(cs, monkeypatch).status_many(["a"], None, EXPECTED)[0]
+    assert row.running_siblings == 2 and row.missing_mounts is None

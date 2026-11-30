@@ -72,7 +72,8 @@ async def lifespan(app: FastAPI):
     app.state.latest_image = LatestImageCache(
         settings.latest_image, settings.latest_image_ttl)
     app.state.expected_mounts = ExpectedMountsCache(
-        settings.canonical_devcontainer_url, settings.canonical_devcontainer_ttl)
+        settings.canonical_repo, settings.canonical_devcontainer_url,
+        settings.canonical_devcontainer_ttl)
     # Docker client is created here, not at import time, so the module imports
     # (and tests) don't require a running daemon.
     app.state.inspector = DockerInspector(settings)

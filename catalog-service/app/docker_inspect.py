@@ -67,6 +67,11 @@ def _workspace_mount(mounts: list[dict], prefix: str) -> dict | None:
     return None
 
 
+def _source_of(mounts: list[dict], destination: str) -> str | None:
+    return next((m.get("Source") for m in mounts
+                 if m.get("Destination") == destination), None)
+
+
 _DIGEST_RE = re.compile(r"sha256:[0-9a-f]{64}")
 
 
@@ -508,7 +513,8 @@ class DockerInspector:
         info.image_digest = a.get("Image") or None
         info.latest_image = latest.ref if latest else None
         info.image_current = image_current(_running_digests(a), latest)
-        info.missing_mounts = missing_mounts(mounts, expected, source)
+        info.missing_mounts = missing_mounts(
+            mounts, expected, _source_of(mounts, self._target_dest(ws_id)))
         if info.running:
             cpu, mem, mem_limit, mem_pct = self._cpu_mem(c)
             info.cpu_pct, info.mem_bytes = cpu, mem
@@ -762,6 +768,7 @@ class DockerInspector:
         # the common single-candidate case stays exec-free.
         memo: dict[str, Snapshot] = {}
         selected: dict[str, Container] = {}
+        ambiguous: set[str] = set()
         for ws_id in dict.fromkeys(ids):
             running = running_by_dest.get(ws_id, [])
             if len(running) == 1:
@@ -778,6 +785,8 @@ class DockerInspector:
                 # sibling reports the same liveness here and running_siblings
                 # already flags the duplication — keep the first listed.
                 selected[ws_id] = canonical if canonical else running[0]
+                if canonical is None:
+                    ambiguous.add(ws_id)
             elif ws_id in stopped_by_dest:
                 selected[ws_id] = stopped_by_dest[ws_id]
 
@@ -804,7 +813,6 @@ class DockerInspector:
             c = selected.get(ws_id)
             attrs = c.attrs if c else {}
             mounts = attrs.get("Mounts", [])
-            ws_mount = _workspace_mount(mounts, prefix)
             out.append(
                 WorkspaceStatus(
                     id=ws_id,
@@ -816,8 +824,9 @@ class DockerInspector:
                     image_digest=attrs.get("Image") or None,
                     latest_image=latest.ref if latest else None,
                     image_current=image_current(_running_digests(attrs), latest),
-                    missing_mounts=missing_mounts(
-                        mounts, expected, ws_mount.get("Source") if ws_mount else None),
+                    # No advice about a container the resolver refused to pick.
+                    missing_mounts=None if ws_id in ambiguous else missing_mounts(
+                        mounts, expected, _source_of(mounts, self._target_dest(ws_id))),
                 )
             )
         return out

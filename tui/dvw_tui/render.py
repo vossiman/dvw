@@ -116,7 +116,9 @@ def inspect_lines(data: dict, now: int | None = None) -> list[tuple[str, str]]:
         ("git", git_line(data.get("git"))),
     ]
     for m in parse_missing_mounts(data.get("missing_mounts")):
-        target = m["target"].replace("/home/codespace/", "~/", 1)
+        target = m["target"]
+        if target.startswith("/home/codespace/"):
+            target = "~/" + target.removeprefix("/home/codespace/")
         fix = "recreate" if m.get("in_repo") is True else "check devcontainer.json, then recreate"
         pairs.append(("missing", f"{target} ({fix})"))
     for m in data.get("bind_mounts", []):
