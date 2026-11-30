@@ -259,6 +259,15 @@ class BindMount(BaseModel):
     rw: bool = True
 
 
+class MissingMount(BaseModel):
+    """A mount of the canonical devcontainer.json the container lacks."""
+
+    target: str
+    # True: the checkout's devcontainer.json has it, so a recreate adds it.
+    # False: the file needs the line first. None: the file could not be read.
+    in_repo: bool | None = None
+
+
 class ContainerInspect(BaseModel):
     """Deep inspection of a single workspace's canonical container."""
 
@@ -290,6 +299,8 @@ class ContainerInspect(BaseModel):
     latest_image: str | None = None
     # Tri-state on purpose: None (unknown) must never render as outdated.
     image_current: bool | None = None
+    # None (unknown) must never render as a warning; [] means complete.
+    missing_mounts: list[MissingMount] | None = None
     # From dvw-probe (one exec inside the container). probe: ok / partial /
     # missing (container has no dvw-probe yet) / failed (probe broke).
     agents: list[AgentProc] = Field(default_factory=list)
@@ -329,6 +340,8 @@ class WorkspaceStatus(BaseModel):
     latest_image: str | None = None
     # Tri-state on purpose: None (unknown) must never render as outdated.
     image_current: bool | None = None
+    # None (unknown) must never render as a warning; [] means complete.
+    missing_mounts: list[MissingMount] | None = None
 
 
 class Orphan(BaseModel):

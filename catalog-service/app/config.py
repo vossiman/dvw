@@ -87,6 +87,12 @@ class Settings(BaseSettings):
     # Registry lookup cache TTL, seconds.
     latest_image_ttl: float = 900.0
 
+    # The canonical devcontainer.json, whose mounts every workspace should have.
+    canonical_devcontainer_url: str = (
+        "https://raw.githubusercontent.com/vossiman/aiCodingBaseSetup/main/devcontainer.json"
+    )
+    canonical_devcontainer_ttl: float = 900.0
+
     @property
     def fleet_proof_file(self) -> Path | None:
         return Path(self.fleet_proof_path).expanduser() if self.fleet_proof_path else None

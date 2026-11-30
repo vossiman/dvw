@@ -39,6 +39,13 @@ class WorkspaceWindows:
     windows: list[WindowInfo] = field(default_factory=list)
 
 
+def parse_missing_mounts(value: object) -> list[dict]:
+    """Empty for an old server (no field) and for "unknown" (null)."""
+    if not isinstance(value, list):
+        return []
+    return [m for m in value if isinstance(m, dict) and isinstance(m.get("target"), str)]
+
+
 @dataclass
 class Workspace:
     id: str
@@ -50,6 +57,7 @@ class Workspace:
     liveness: str = "unknown"  # merged in from /containers/status
     attached: int = 0  # merged in from /containers/status
     image_current: bool | None = None  # merged in from /containers/status
+    missing_mounts: list[dict] = field(default_factory=list)  # ditto
     activity: dict | None = None
 
     @property
@@ -117,6 +125,7 @@ class CatalogClient:
                 w.attached = 0
             v = s.get("image_current")
             w.image_current = v if isinstance(v, bool) else None
+            w.missing_mounts = parse_missing_mounts(s.get("missing_mounts"))
         return ws
 
     async def activities(self) -> dict[str, dict]:

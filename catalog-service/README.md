@@ -231,7 +231,9 @@ allowlisting proxy reachable only over a mode-0600 unix socket, so the
 
 All env vars are prefixed `CATALOG_` (see `deploy/catalog.env.example`):
 `CATALOG_DATA_DIR`, `CATALOG_DOCKER_HOST`, `CATALOG_TOKEN`,
-`CATALOG_RESOLVE_CACHE_TTL`. Clients use `DVW_CATALOG_HOST` / `DVW_CATALOG_SOCK`
+`CATALOG_RESOLVE_CACHE_TTL`, `CATALOG_CANONICAL_DEVCONTAINER_URL` (the file
+`missing_mounts` in the status and inspect responses is measured against).
+Clients use `DVW_CATALOG_HOST` / `DVW_CATALOG_SOCK`
 / `DVW_CATALOG_TOKEN`.
 
 ## Workspace activity and automatic stop

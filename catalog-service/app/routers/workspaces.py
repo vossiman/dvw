@@ -7,6 +7,7 @@ from fastapi import APIRouter, HTTPException, Path, Response
 from ..deps import (
     ActivityDep,
     StopperDep,
+    ExpectedMountsDep,
     LatestImageDep,
     InspectorDep,
     SettingsDep,
@@ -140,10 +141,12 @@ async def workspace_siblings(
 
 @router.get("/{ws_id}/inspect", response_model=ContainerInspect)
 async def inspect_container(
-    ws_id: WsId, inspector: InspectorDep, latest: LatestImageDep
+    ws_id: WsId, inspector: InspectorDep, latest: LatestImageDep,
+    expected: ExpectedMountsDep,
 ) -> ContainerInspect:
     """Deep inspection: state, health, mounts, cpu/mem, disk, liveness."""
-    return await run_inspect(inspector.inspect, ws_id, latest.get_cached())
+    return await run_inspect(
+        inspector.inspect, ws_id, latest.get_cached(), expected.get_cached())
 
 
 async def _get_or_404(store: StoreDep, ws_id: str) -> Workspace:

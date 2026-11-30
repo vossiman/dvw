@@ -25,6 +25,7 @@ import requests
 from docker.models.containers import Container
 
 from .config import Settings
+from .expected_mounts import missing_mounts
 from .latest_image import LatestImage, image_current
 from .models import (
     AgentProc,
@@ -88,10 +89,12 @@ class Inspector(Protocol):
     def ping(self) -> bool: ...
     def resolve(self, ws_id: str) -> CanonicalContainer: ...
     def inspect(
-        self, ws_id: str, latest: LatestImage | None = None
+        self, ws_id: str, latest: LatestImage | None = None,
+        expected: frozenset[str] | None = None,
     ) -> ContainerInspect: ...
     def status_many(
-        self, ids: list[str], latest: LatestImage | None = None
+        self, ids: list[str], latest: LatestImage | None = None,
+        expected: frozenset[str] | None = None,
     ) -> list[WorkspaceStatus]: ...
     def siblings(self, ws_id: str) -> list[SiblingContainer]: ...
     def orphans(self, catalog_ids: set[str]) -> list[Orphan]: ...
@@ -451,7 +454,8 @@ class DockerInspector:
     # ---- deep inspect -----------------------------------------------------
 
     def inspect(
-        self, ws_id: str, latest: LatestImage | None = None
+        self, ws_id: str, latest: LatestImage | None = None,
+        expected: frozenset[str] | None = None,
     ) -> ContainerInspect:
         # One memo for the whole request: resolve()'s tie-break exec and the
         # snapshot read below are the same exec on the same container.
@@ -504,6 +508,7 @@ class DockerInspector:
         info.image_digest = a.get("Image") or None
         info.latest_image = latest.ref if latest else None
         info.image_current = image_current(_running_digests(a), latest)
+        info.missing_mounts = missing_mounts(mounts, expected, source)
         if info.running:
             cpu, mem, mem_limit, mem_pct = self._cpu_mem(c)
             info.cpu_pct, info.mem_bytes = cpu, mem
@@ -732,7 +737,8 @@ class DockerInspector:
             return dict(attached)
 
     def status_many(
-        self, ids: list[str], latest: LatestImage | None = None
+        self, ids: list[str], latest: LatestImage | None = None,
+        expected: frozenset[str] | None = None,
     ) -> list[WorkspaceStatus]:
         # Group containers per destination in one pass over devpod
         # containers, then answer each id locally. Running containers keep
@@ -797,6 +803,8 @@ class DockerInspector:
         for ws_id in ids:
             c = selected.get(ws_id)
             attrs = c.attrs if c else {}
+            mounts = attrs.get("Mounts", [])
+            ws_mount = _workspace_mount(mounts, prefix)
             out.append(
                 WorkspaceStatus(
                     id=ws_id,
@@ -808,6 +816,8 @@ class DockerInspector:
                     image_digest=attrs.get("Image") or None,
                     latest_image=latest.ref if latest else None,
                     image_current=image_current(_running_digests(attrs), latest),
+                    missing_mounts=missing_mounts(
+                        mounts, expected, ws_mount.get("Source") if ws_mount else None),
                 )
             )
         return out

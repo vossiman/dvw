@@ -346,6 +346,40 @@ _ws_json() {
   [ -z "${DVW_PROBE_IMAGE_CURRENT[c]:-}" ]
 }
 
+@test "http load_probe + status: missing mounts name the fix, unknown stays silent" {
+  catalog_route() {
+    case "$1 $2" in
+      "GET /v1/containers/status")
+        _stub_emit '[{"id":"a","liveness":"alive","missing_mounts":[{"target":"/home/codespace/.gemini","in_repo":true},{"target":"/home/codespace/.t3-envs","in_repo":false}]},
+                     {"id":"b","liveness":"alive","missing_mounts":[]},
+                     {"id":"c","liveness":"alive","image_current":false,"missing_mounts":null},
+                     {"id":"d","liveness":"alive","missing_mounts":[{"target":"/x","in_repo":null}]},
+                     {"id":"e","liveness":"alive"}]' 200 ;;
+      "GET /v1/containers/orphans") _stub_emit '[]' 200 ;;
+      "GET /v1/catalog")
+        _stub_emit '{ "version":1, "defaults":{}, "repos":[], "workspaces":[] }' 200 ;;
+      *) _stub_emit '{}' 404 ;;
+    esac
+  }
+  catalog_stub_install
+  _load_http_resolver
+  unset DVW_PROBE_LOADED
+  _dvw_load_probe
+  [ "${DVW_PROBE_MOUNTS_RECREATE[a]}" = "~/.gemini" ]
+  [ "${DVW_PROBE_MOUNTS_ADD[a]}" = "~/.t3-envs" ]
+  [ "${DVW_PROBE_MOUNTS_ADD[d]}" = "/x" ]
+  [ "${DVW_PROBE_IMAGE_CURRENT[c]}" = "false" ]
+  [ "${#DVW_PROBE_MOUNTS_RECREATE[@]}" -eq 1 ]
+  [ "${#DVW_PROBE_MOUNTS_ADD[@]}" -eq 2 ]
+  ui_status_warn() { printf '%s\n' "$1"; }
+  eval "$(sed -n '/^_dvw_status_missing_mounts()/,/^}/p' "$DVW_ROOT/lib/commands.sh")"
+  run _dvw_status_missing_mounts
+  [ "$status" -eq 0 ]
+  [ "${#lines[@]}" -eq 3 ]
+  [[ "$output" == *"a lacks mounts its devcontainer.json has: ~/.gemini"* ]]
+  [[ "$output" == *"a lacks mounts: ~/.t3-envs"* ]]
+}
+
 @test "http load_probe: twin orphans sharing a devpod uid are both recorded" {
   # 2026-08-09: two racing `devpod up` runs created twin containers with the
   # SAME devpod uid. Keying orphan detail by uid collapsed them — `dvw doctor`
