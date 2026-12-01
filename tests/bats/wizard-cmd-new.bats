@@ -3,6 +3,8 @@
 # cmd_new flag-driven flow (gum wizard removed 2026-08-11). Local bare
 # repos stand in for remotes; devpod + catalog are stubbed.
 
+bats_require_minimum_version 1.5.0
+
 setup() {
   export HOME="$BATS_TEST_TMPDIR/home"
   mkdir -p "$HOME"
@@ -290,13 +292,35 @@ EOF
 # marker's `sleep 0.8` grandchild held the pipe's write end open until the
 # sleep expired — so a fast, local ls-remote still took ~0.8s (paid twice
 # when the HTTPS->SSH retry fires) instead of returning immediately.
-@test "_fetch_remote_branches: returns promptly for a fast local remote (does not wait on the progress marker)" {
-  local start end elapsed
-  start=$EPOCHREALTIME
-  _fetch_remote_branches "$REMOTE" >/dev/null
-  end=$EPOCHREALTIME
-  elapsed=$(awk -v s="$start" -v e="$end" 'BEGIN { printf "%.3f", e - s }')
-  awk -v e="$elapsed" 'BEGIN { exit !(e < 0.5) }'
+#
+# FIFOs order the steps, so the result does not depend on elapsed time. The
+# `read -t` limits only stop a hang when the marker is broken.
+@test "_fetch_remote_branches: does not wait on the progress marker" {
+  local started="$BATS_TEST_TMPDIR/started" release="$BATS_TEST_TMPDIR/release"
+  mkfifo "$started" "$release"
+  exec 7<>"$started" 8<>"$release"
+
+  # In the marker: write to the inherited stdout and stderr, then block.
+  sleep() {
+    printf 'sha\trefs/heads/LEAKED\n'
+    printf 'sha\trefs/heads/LEAKED\n' >&2
+    printf 'started\n' >&7
+    read -r -t 60 -u 8 || true
+    touch "$BATS_TEST_TMPDIR/marker-outlived-command"
+    return 1
+  }
+  # A marker that was killed first dies on the pending TERM, not on this.
+  wait() { printf 'go\n' >&8; builtin wait "$@"; }
+  _new_git_ls_remote_heads() {
+    read -r -t 60 -u 7 || return 99
+    git ls-remote --heads "$1" 2>/dev/null
+  }
+
+  run --separate-stderr _fetch_remote_branches "$REMOTE"
+  exec 7>&- 8>&-
+  [ "$status" -eq 0 ]
+  [ "$output" = "main" ]
+  [ ! -e "$BATS_TEST_TMPDIR/marker-outlived-command" ]
 }
 
 # Companion regression: confirm the fix didn't neuter the marker itself —
