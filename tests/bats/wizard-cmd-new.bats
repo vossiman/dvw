@@ -326,7 +326,15 @@ EOF
 # Companion regression: confirm the fix didn't neuter the marker itself —
 # it must still reach stderr on a slow command.
 @test "ui_progress: marker hint reaches stderr for a slow command" {
-  local err
-  err=$( { ui_progress "marker-test" sleep 1 1>/dev/null; } 2>&1 )
-  echo "$err" | grep -q "marker-test"
+  local hint=""
+  mkfifo "$BATS_TEST_TMPDIR/stderr"
+  exec 7<>"$BATS_TEST_TMPDIR/stderr"
+
+  # The delay passes at once; the command runs until the hint has arrived.
+  sleep() { :; }
+  until_hint() { read -r -t 60 -u 7 hint; }
+
+  ui_progress "marker-test" until_hint >/dev/null 2>&7
+  exec 7>&-
+  [[ "$hint" == *marker-test* ]]
 }
