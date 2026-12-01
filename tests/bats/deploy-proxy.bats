@@ -104,7 +104,7 @@ EOF
 
   [ "$status" -ne 0 ]
   [[ "$output" == *"run this as your normal user, not root/sudo"* ]]
-  ! grep -qE '^(sudo|git) ' "$CALLS"
+  ! grep -qE '^(sudo|git) ' "$CALLS" || false
 }
 
 teardown() {
@@ -395,7 +395,7 @@ EOF2
 # install of a changed unit escalates, non-interactively, with a clear message.
 @test "host-update.sh compares units without sudo and installs them with sudo -n" {
   script="$DVW_ROOT/catalog-service/deploy/host-update.sh"
-  ! grep -q 'sudo cmp' "$script"
+  ! grep -q 'sudo cmp' "$script" || false
   grep -q '^  if ! cmp -s "\$rendered" "/etc/systemd/system/\$u"; then' "$script"
   grep -q '"\${SUDO_INSTALL\[@\]}" install -m 0644 "\$rendered" "/etc/systemd/system/\$u"' "$script"
 }

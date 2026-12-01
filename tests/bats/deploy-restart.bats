@@ -17,7 +17,7 @@ setup() {
 
 @test "host-install.sh does not rely on 'enable --now' for the service" {
   # The timer may still use --now; the SERVICE must not.
-  ! grep -qE '^\s*sudo systemctl enable --now dvw-catalog\.service' "$INSTALL"
+  ! grep -qE '^\s*sudo systemctl enable --now dvw-catalog\.service' "$INSTALL" || false
 }
 
 @test "host-update.sh also restarts (the documented update path)" {

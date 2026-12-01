@@ -64,9 +64,9 @@ _stdout_only() { main "$@" 2>/dev/null; }
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "$REMOTE" ]
   [ "${lines[1]}" = "main" ]
-  ! echo "$output" | grep -q 'behind main'
-  ! echo "$output" | grep -q 'NUDGE-REFRESH'
-  ! echo "$output" | grep -q '›'
+  ! echo "$output" | grep -q 'behind main' || false
+  ! echo "$output" | grep -q 'NUDGE-REFRESH' || false
+  ! echo "$output" | grep -q '›' || false
 }
 
 @test "main new --list-branches: pre-flights do not run at all" {

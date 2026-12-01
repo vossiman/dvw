@@ -281,10 +281,10 @@ EOF
 
 @test "relative path safety rejects traversal, absolute and empty" {
   _load
-  ! _dvw_pull_safe_relpath "../a.txt"
-  ! _dvw_pull_safe_relpath "sub/../../a.txt"
-  ! _dvw_pull_safe_relpath "/etc/passwd"
-  ! _dvw_pull_safe_relpath ""
+  ! _dvw_pull_safe_relpath "../a.txt" || false
+  ! _dvw_pull_safe_relpath "sub/../../a.txt" || false
+  ! _dvw_pull_safe_relpath "/etc/passwd" || false
+  ! _dvw_pull_safe_relpath "" || false
 }
 
 @test "relative path safety allows .. inside a name" {

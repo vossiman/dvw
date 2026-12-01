@@ -63,7 +63,7 @@ setup() {
   [ "$status" -eq 0 ]
   grep -q -- "--ide none" "$BATS_TEST_TMPDIR/calls"
   grep -q "cat-add:wsx $REMOTE main" "$BATS_TEST_TMPDIR/calls"
-  ! grep -qE "cat-add:.*(ssh|cursor)" "$BATS_TEST_TMPDIR/calls"
+  ! grep -qE "cat-add:.*(ssh|cursor)" "$BATS_TEST_TMPDIR/calls" || false
 }
 
 @test "cmd_new: --ide is no longer accepted" {
@@ -176,7 +176,7 @@ EOF
   _dvw_ensure_ssh_alias() { echo "reconciled:$1" >> "$BATS_TEST_TMPDIR/calls"; return 0; }
   run cmd_new --repo "$REMOTE" --branch main --name wsx --yes
   [ "$status" -ne 0 ]
-  ! grep -q "reconciled:wsx" "$BATS_TEST_TMPDIR/calls"
+  ! grep -q "reconciled:wsx" "$BATS_TEST_TMPDIR/calls" || false
 }
 
 @test "cmd_new: nonexistent branch errors naming available branches" {

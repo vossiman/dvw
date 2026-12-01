@@ -48,6 +48,12 @@ _load() {
   source "$DVW_ROOT/lib/clipd.sh"
 }
 
+# SIGTERM is asynchronous: allow the daemon up to 10s to exit.
+_gone() {
+  for _ in {1..100}; do kill -0 "$1" 2>/dev/null || return 0; sleep 0.1; done
+  return 1
+}
+
 @test "clipd ensure: starts the daemon, writes pidfile, points it at ~/.dvw/clip.sock" {
   _load
   run -0 cmd_clipd ensure
@@ -100,7 +106,7 @@ _load() {
   cmd_clipd ensure
   pid=$(cat "$HOME/.dvw/clipd.pid")
   run -0 cmd_clipd stop
-  ! kill -0 "$pid" 2>/dev/null
+  _gone "$pid"
   [[ ! -f "$HOME/.dvw/clipd.pid" ]]
   [[ ! -e "$HOME/.dvw/clip.sock" ]]
 }
@@ -147,7 +153,7 @@ _load() {
   pid2=$(cat "$HOME/.dvw/clipd.pid")
   [[ "$pid1" != "$pid2" ]]
   kill -0 "$pid2"
-  ! kill -0 "$pid1" 2>/dev/null
+  _gone "$pid1"
 }
 
 @test "clipd ensure: unchanged script keeps the running daemon (same pid)" {

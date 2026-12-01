@@ -19,7 +19,7 @@ setup() {
   run bash "$SCRIPT" "$DATA" "$ENV" "$HELPER"
   [ "$status" -eq 0 ]
   [[ "$output" == *"CATALOG_BACKUP_REMOTE unset"* ]]
-  ! git -C "$DATA" remote get-url origin
+  ! git -C "$DATA" remote get-url origin || false
 }
 
 @test "sets origin, helper and upstream so a plain git push reaches the remote" {
