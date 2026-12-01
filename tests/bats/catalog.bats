@@ -253,6 +253,33 @@ teardown() {
   [ "$status" -eq 0 ]
 }
 
+@test "catalog_workspace_remove: a server error is a failure" {
+  catalog_route() { _stub_emit '{"error":{}}' 500; }
+  catalog_stub_install
+  source "$DVW_ROOT/lib/catalog.sh"
+  run catalog_workspace_remove w1
+  [ "$status" -eq 1 ]
+}
+
+@test "catalog_workspace_remove: an unreachable catalog is a failure" {
+  printf '#!/bin/sh\nexit 255\n' > "$STUB_BIN/ssh"
+  chmod +x "$STUB_BIN/ssh"
+  source "$DVW_ROOT/lib/catalog.sh"
+  run catalog_workspace_remove w1
+  [ "$status" -eq 1 ]
+}
+
+@test "catalog_workspace_id_valid: the catalog charset, without . and .." {
+  source "$DVW_ROOT/lib/catalog.sh"
+  local id
+  for id in a vossi-t3 a.b_c ..a "$(printf 'x%.0s' {1..128})"; do
+    catalog_workspace_id_valid "$id"
+  done
+  for id in "" . .. a/b '{a,b}' '[a-b]' 'a b' 'a?x' 'a#x' 'a%2f' 'ä' $'a\n' "$(printf 'x%.0s' {1..129})"; do
+    ! catalog_workspace_id_valid "$id" || false
+  done
+}
+
 @test "catalog_workspace_touch: POSTs to the touch route and returns success" {
   local hit="$TMPDIR/touched"
   catalog_route() {

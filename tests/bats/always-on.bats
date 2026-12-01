@@ -92,6 +92,27 @@ flag() { jq -r .always_on "$STATE"; }
   ! grep -q '^PATCH' "$REQUESTS" || false
 }
 
+@test "always-on refuses an id that is not one workspace before any request" {
+  for id in '{w1,w2}' '[v-w]1' . .. 'w1/../w2' 'w1?x=1'; do
+    run main always-on "$id" on
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"not a workspace id"* ]]
+  done
+  [ ! -s "$REQUESTS" ]
+}
+
+@test "the update nudge goes to stderr, so the value stands alone" {
+  dvw_update_maybe_nudge() { echo "nudge for $1"; }
+  [ "$(main always-on w1 2>/dev/null)" = "off" ]
+  [[ "$(main always-on w1 2>&1)" == *"nudge for always-on"* ]]
+}
+
+@test "other commands keep the nudge on stdout" {
+  dvw_update_maybe_nudge() { echo "nudge for $1"; }
+  cmd_status() { :; }
+  [[ "$(main status 2>/dev/null)" == *"nudge for status"* ]]
+}
+
 @test "always-on --dry-run changes nothing" {
   run main always-on w1 on --dry-run
   [ "$status" -eq 0 ]
@@ -175,6 +196,24 @@ assert_flag_survived() {
   [ "$status" -eq 0 ]
   grep -q '^DELETE /v1/workspaces/w1' "$REQUESTS"
   [[ "$output" == *"w1 has always-on set"*"-- removed --"*"dvw always-on w1 on"* ]]
+}
+
+@test "rm does not claim the loss when the DELETE fails" {
+  eval "$(declare -f catalog_route | sed 's/^catalog_route/inner_route/')"
+  catalog_route() {
+    if [[ "$1" == DELETE ]]; then _stub_emit '{"error":{}}' 500; return; fi
+    inner_route "$@"
+  }
+  catalog_stub_install
+  declare -f inner_route >> "$STUB_BIN/.catalog-dispatch.bash"
+  _dvw_load_running_ids() { DVW_RUNNING_IDS=""; }
+  _dvw_remove_ssh_alias() { echo "-- removed --"; }
+  main always-on w1 on
+  run main rm w1 --yes
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"catalog write failed"* ]]
+  [[ "$output" != *"was dropped"* && "$output" != *"-- removed --"* ]]
+  [ "$(flag)" = "true" ]
 }
 
 @test "rm says so before asking, and an aborted rm does not claim the loss" {

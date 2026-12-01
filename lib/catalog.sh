@@ -78,12 +78,20 @@ catalog_workspace_add() {
   esac
 }
 
+# The catalog's workspace id rule (models.py _ID_PATTERN, at most 128), minus
+# the path components "." and "..". curl would expand {} and [] in a URL.
+catalog_workspace_id_valid() {
+  local LC_ALL=C
+  [[ "$1" =~ ^[A-Za-z0-9._-]{1,128}$ && "$1" != . && "$1" != .. ]]
+}
+
 # Remove workspace by ID. Returns success even if ID not present (DELETE is
-# idempotent, matching the original).
+# idempotent). An unreachable catalog or any other error is a failure.
 catalog_workspace_remove() {
   local id="$1"
-  _catalog_req DELETE "/v1/workspaces/$id" >/dev/null
-  return 0
+  _catalog_req DELETE "/v1/workspaces/$id" >/dev/null && return 0
+  [[ "$DVW_CAT_STATUS" == "404" ]] && return 0
+  return 1
 }
 
 # Bump last_used_at. This also resets the workspace's idle countdown and

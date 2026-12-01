@@ -82,6 +82,10 @@ cmd_always_on() {
     ui_error "usage: dvw always-on <workspace-id> [on|off]"
     return 1
   fi
+  if ! catalog_workspace_id_valid "$id"; then
+    ui_error "not a workspace id: $id"
+    return 1
+  fi
   if ! catalog_workspace_get "$id" >/dev/null 2>&1; then
     ui_error "workspace not in catalog: $id"
     return 1
