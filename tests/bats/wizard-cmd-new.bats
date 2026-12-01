@@ -3,6 +3,8 @@
 # cmd_new flag-driven flow (gum wizard removed 2026-08-11). Local bare
 # repos stand in for remotes; devpod + catalog are stubbed.
 
+bats_require_minimum_version 1.5.0
+
 setup() {
   export HOME="$BATS_TEST_TMPDIR/home"
   mkdir -p "$HOME"
@@ -298,9 +300,10 @@ EOF
   mkfifo "$started" "$release"
   exec 7<>"$started" 8<>"$release"
 
-  # In the marker: write to the inherited stdout, then block until released.
+  # In the marker: write to the inherited stdout and stderr, then block.
   sleep() {
     printf 'sha\trefs/heads/LEAKED\n'
+    printf 'sha\trefs/heads/LEAKED\n' >&2
     printf 'started\n' >&7
     read -r -t 60 -u 8 || true
     touch "$BATS_TEST_TMPDIR/marker-outlived-command"
@@ -313,7 +316,7 @@ EOF
     git ls-remote --heads "$1" 2>/dev/null
   }
 
-  run _fetch_remote_branches "$REMOTE"
+  run --separate-stderr _fetch_remote_branches "$REMOTE"
   exec 7>&- 8>&-
   [ "$status" -eq 0 ]
   [ "$output" = "main" ]
