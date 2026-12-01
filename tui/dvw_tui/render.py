@@ -119,7 +119,7 @@ def inspect_lines(data: dict, now: int | None = None) -> list[tuple[str, str]]:
         target = m["target"]
         if target.startswith("/home/codespace/"):
             target = "~/" + target.removeprefix("/home/codespace/")
-        fix = "recreate" if m.get("in_repo") is True else "check devcontainer.json, then recreate"
+        fix = "recreate" if m.get("in_repo") is True else "pull, check devcontainer.json, then recreate"
         pairs.append(("missing", f"{target} ({fix})"))
     for m in data.get("bind_mounts", []):
         rw = "rw" if m.get("rw", True) else "ro"

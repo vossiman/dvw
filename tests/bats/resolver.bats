@@ -377,7 +377,8 @@ _ws_json() {
   [ "$status" -eq 0 ]
   [ "${#lines[@]}" -eq 3 ]
   [[ "$output" == *"a lacks mounts its devcontainer.json has: ~/.gemini"* ]]
-  [[ "$output" == *"a lacks mounts: ~/.t3-envs"* ]]
+  [[ "$output" == *"a lacks mounts: ~/.t3-envs, pull its checkout, "*"then \`dvw recreate a\`"* ]]
+  [[ "$output" == *"d lacks mounts: /x, pull its checkout, "* ]]
 }
 
 @test "http load_probe: twin orphans sharing a devpod uid are both recorded" {

@@ -295,7 +295,7 @@ _dvw_status_missing_mounts() {
     [[ -n "${DVW_PROBE_MOUNTS_RECREATE[$id]:-}" ]] &&
       ui_status_warn "$id lacks mounts its devcontainer.json has: ${DVW_PROBE_MOUNTS_RECREATE[$id]}, \`dvw recreate $id\` to add them"
     [[ -n "${DVW_PROBE_MOUNTS_ADD[$id]:-}" ]] &&
-      ui_status_warn "$id lacks mounts: ${DVW_PROBE_MOUNTS_ADD[$id]}, check its devcontainer.json against aicoding's, then \`dvw recreate $id\`"
+      ui_status_warn "$id lacks mounts: ${DVW_PROBE_MOUNTS_ADD[$id]}, pull its checkout, add any its devcontainer.json still lacks, then \`dvw recreate $id\`"
   done < <(printf '%s\n' "${!DVW_PROBE_MOUNTS_RECREATE[@]}" "${!DVW_PROBE_MOUNTS_ADD[@]}" | sort -u)
   return 0
 }
