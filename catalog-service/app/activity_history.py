@@ -28,6 +28,8 @@ class ActivityEvent(BaseModel):
     reasons: list[str] = Field(default_factory=list)
     signals: dict[str, int | None] = Field(default_factory=dict)
     idle_seconds: int | None = None
+    always_on: bool | None = None
+    t3: str | None = None
     note: str | None = None
 
 

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 from contextlib import asynccontextmanager, suppress
 
 from fastapi import Depends, FastAPI, HTTPException, Request
@@ -96,6 +97,10 @@ async def lifespan(app: FastAPI):
         invalidate=invalidate_resolve_cache,
         wait_timeout=settings.docker_timeout + settings.activity_stop_grace + 5,
         still_listed=lambda ws_id: ws_id in app.state.store.workspace_ids())
+    t3_root = settings.t3_envs_root
+    if t3_root is not None and not os.path.isdir(t3_root):
+        log.warning("CATALOG_T3_ENVS_DIR %s is missing or unreadable: "
+                    "a workspace with T3 enabled but down cannot be recognised", t3_root)
     log.info("automatic idle stop: %s", "ON" if settings.activity_enforce else "off (observation only)")
     activity_task = asyncio.create_task(app.state.activity_observer.run(
         app.state.store, app.state.inspector, after_pass=app.state.stopper.run_pass))

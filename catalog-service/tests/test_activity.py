@@ -8,7 +8,7 @@ def ws(**kw):
 
 def sample(**kw):
     values = dict(workspace_id='w', container_id='c', started_at='start',
-                  running=True, signals=dict(tmux_sessions=0, terminals=0,
+                  running=True, t3_enabled=False, signals=dict(tmux_sessions=0, terminals=0,
                   cursor_connections=0, vscode_connections=0, agents=0,
                   t3_servers=0))
     values.update(kw)

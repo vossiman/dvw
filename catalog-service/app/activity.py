@@ -21,6 +21,7 @@ SIGNALS = {'tmux_sessions': 'tmux', 'cursor_connections': 'cursor',
            'vscode_connections': 'vscode', 'terminals': 'terminal', 'agents': 'agent'}
 # Exemption, not activity: a running T3 server. Null blocks "idle" like any signal.
 T3 = 't3_servers'
+T3State = Literal['off', 'running', 'down', 'unknown']
 
 
 @dataclass
@@ -31,6 +32,8 @@ class ActivitySample:
     running: bool | None = None
     signals: dict[str, int | None] = field(default_factory=dict)
     complete: bool = True
+    # T3 switched on for this workspace on the host. None is unmeasured.
+    t3_enabled: bool | None = None
     sampled_at: float | None = None
     note: str | None = None
 
@@ -52,6 +55,12 @@ class WorkspaceActivity(BaseModel):
     remaining_seconds: int | None = None
     observation_only: bool = True
     signals: dict[str, int | None] = Field(default_factory=dict)
+    # The stored flag, as opposed to the state 'always-on', which a running T3
+    # server also gives.
+    always_on: bool = False
+    # 'down' (enabled, no server) is also exempt. It keeps a known `state` and
+    # known `reasons`, because older clients reject a record with new values.
+    t3: T3State = 'unknown'
     stop: StopRecord | None = None
 
 
@@ -65,6 +74,16 @@ class _Record:
     # (idle_start, idle_since wall, last idle observation, unknowns so far)
     # while an idle countdown is carried across unknown samples.
     carry: tuple | None = None
+
+
+def _t3_state(s: ActivitySample) -> T3State:
+    servers = s.signals.get(T3)
+    if s.running is True and type(servers) is int and servers > 0:
+        return 'running'
+    if s.running is False or (s.running is True and type(servers) is int and servers == 0):
+        if s.t3_enabled is not None:
+            return 'down' if s.t3_enabled else 'off'
+    return 'unknown'
 
 
 class ActivityObserver:
@@ -126,6 +145,7 @@ class ActivityObserver:
         view = WorkspaceActivity(workspace_id=w.id, observed_at=observed_wall,
                                  timeout_seconds=w.idle_timeout_minutes * 60,
                                  observation_only=not self.enforce,
+                                 always_on=w.always_on, t3=_t3_state(s),
                                  signals={k: s.signals.get(k) for k in (*SIGNALS, T3)})
         reasons = [reason for key, reason in SIGNALS.items()
                    if isinstance(s.signals.get(key), int) and s.signals[key] > 0]
@@ -144,7 +164,10 @@ class ActivityObserver:
             view.state, view.reasons = 'always-on', [*reasons, 't3']
         elif s.running is True and reasons:
             view.state, view.reasons = 'active', reasons
+        elif s.running is True and s.t3_enabled is True:
+            pass            # exempt: stays 'unknown', earns and carries no credit
         elif (s.running is True and s.container_id and s.started_at and s.complete
+              and s.t3_enabled is False
               and type(t3) is int and t3 == 0
               and all(type(s.signals.get(k)) is int and s.signals[k] == 0 for k in SIGNALS)):
             view.state = 'idle'
@@ -172,13 +195,18 @@ class ActivityObserver:
         return _Record(view, observed, identity, policy, start, carry)
 
     def _record_change(self, old, view, sample, at, *, continuous):
-        """One entry per state or reason change, so a reset is diagnosable later.
+        """One entry per state, reason, T3 or flag change, so a reset is diagnosable later.
 
         Counts and ids only; the same values the API already serves.
         """
-        was = (old.view.state, tuple(old.view.reasons)) if old else None
+        def key(v):
+            return (v.state, tuple(v.reasons), v.t3, v.always_on)
         detail = sample.note or ', '.join(f'{k}={v}' for k, v in sorted(view.signals.items()))
-        if was == (view.state, tuple(view.reasons)):
+        if view.t3 in ('running', 'down'):
+            detail += f', t3={view.t3}'
+        if view.always_on:
+            detail += ', always_on=true'
+        if old and key(old.view) == key(view):
             # A silent restart of an already-idle countdown: container identity
             # or policy changed, or the gap between samples was too long.
             if view.state != 'idle' or continuous:
@@ -188,14 +216,14 @@ class ActivityObserver:
         else:
             event = 'change'
             log.info('activity %s: %s -> %s%s [%s]', view.workspace_id,
-                     was[0] if was else 'new', view.state,
+                     old.view.state if old else 'new', view.state,
                      ' (' + ','.join(view.reasons) + ')' if view.reasons else '', detail)
         if self.history is not None:
             self.history.append(ActivityEvent(
                 at=at, workspace_id=view.workspace_id, event=event, state=view.state,
-                previous_state=was[0] if was else None, reasons=list(view.reasons),
+                previous_state=old.view.state if old else None, reasons=list(view.reasons),
                 signals=dict(view.signals), idle_seconds=view.idle_seconds,
-                note=sample.note))
+                always_on=view.always_on, t3=view.t3, note=sample.note))
 
     def views(self, workspaces, *, now=None):
         now = time.monotonic() if now is None else now
@@ -208,6 +236,7 @@ class ActivityObserver:
             else:
                 view = WorkspaceActivity(workspace_id=w.id,
                     state='always-on' if w.always_on else 'unknown',
+                    always_on=w.always_on,
                     timeout_seconds=w.idle_timeout_minutes * 60,
                     observation_only=not self.enforce)
             view.stop = self._stops.get(w.id)

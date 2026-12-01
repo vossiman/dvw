@@ -44,6 +44,7 @@ from .activity import ActivitySample
 from .stopper import StopRefused, StopUncertain
 from .fleet import FleetMember, parse_docker_time
 from .probe import ProbeMissing, ProbeReport, run_probe
+from .t3_envs import t3_enabled
 
 
 def _ws_id_from_mounts(mounts: list[dict], prefix: str) -> str | None:
@@ -629,6 +630,11 @@ class DockerInspector:
             if report.tmux and report.tmux.sessions:
                 sample.signals["tmux_sessions"] = len(report.tmux.sessions)
             sample.signals["agents"] = len(report.agents) if report.agents is not None else None
+        # After every probe: `t3-start` writes the file before its server runs.
+        for sample in result:
+            sample.t3_enabled, why = t3_enabled(
+                self._settings.t3_envs_root, sample.workspace_id)
+            sample.note = sample.note or why
         return result
 
     # ---- fleet proof -------------------------------------------------------

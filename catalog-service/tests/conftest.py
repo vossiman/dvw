@@ -91,6 +91,15 @@ class FakeExpectedMounts:
         return self.value
 
 
+@pytest.fixture(autouse=True)
+def t3_envs(monkeypatch, tmp_path):
+    """Never read the developer's own T3 environments."""
+    root = tmp_path / "t3-envs"
+    root.mkdir()
+    monkeypatch.setenv("CATALOG_T3_ENVS_DIR", str(root))
+    return root
+
+
 @pytest.fixture
 def settings(tmp_path):
     return Settings(
