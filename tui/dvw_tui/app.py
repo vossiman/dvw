@@ -167,12 +167,33 @@ class DvwApp(App):
         }
         builders = {"rebuild": actions.rebuild, "remove": actions.remove}
         message, danger = prompts[name]
+        if name == "remove" and workspace.always_on:
+            message += " Its always-on setting is dropped with it."
 
         def on_result(confirmed: bool | None) -> None:
             if confirmed:
                 self._run_suspended(builders[name](workspace.id))
 
         self.push_screen(ConfirmScreen(message, danger=danger), on_result)
+
+    def do_always_on(self, workspace: Workspace | None) -> None:
+        if workspace is None:
+            return
+        if workspace.always_on is None:
+            self.notify("the catalog does not report always-on", title="dvw",
+                        severity="error")
+            return
+        turn_on = not workspace.always_on
+        message = (f"Set always-on for {workspace.id}? It is then never stopped "
+                   "automatically." if turn_on else
+                   f"Clear always-on for {workspace.id}? It can then be stopped "
+                   "when idle.")
+
+        def on_result(confirmed: bool | None) -> None:
+            if confirmed:
+                self._run_suspended(actions.always_on(workspace.id, turn_on))
+
+        self.push_screen(ConfirmScreen(message), on_result)
 
     def do_new(self) -> None:
         def on_result(result: WizardResult | None) -> None:
@@ -214,6 +235,8 @@ class DvwApp(App):
                 self.do_confirmed_action(action, workspace)
             elif action == "pin-rebuild":
                 self.do_pin_rebuild(workspace)
+            elif action == "always-on":
+                self.do_always_on(workspace)
             elif action == "new":
                 self.do_new()
             elif action in ("doctor", "orphans"):

@@ -22,6 +22,10 @@ def stop(workspace_id: str) -> list[str]:
     return [dvw_bin(), "stop", workspace_id]
 
 
+def always_on(workspace_id: str, on: bool) -> list[str]:
+    return [dvw_bin(), "always-on", workspace_id, "on" if on else "off"]
+
+
 def start(workspace_id: str) -> list[str]:
     return [dvw_bin(), "start", workspace_id]
 

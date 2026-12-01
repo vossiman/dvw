@@ -15,6 +15,8 @@ def test_argv_builders(monkeypatch):
     monkeypatch.setenv("DVW_BIN", "dvw")
     assert actions.stop("alpha") == ["dvw", "stop", "alpha"]
     assert actions.start("alpha") == ["dvw", "start", "alpha"]
+    assert actions.always_on("alpha", True) == ["dvw", "always-on", "alpha", "on"]
+    assert actions.always_on("alpha", False) == ["dvw", "always-on", "alpha", "off"]
     assert actions.rebuild("alpha") == ["dvw", "rebuild", "alpha"]
     assert actions.remove("alpha") == ["dvw", "rm", "alpha", "--yes"]
     assert actions.connect("alpha") == ["dvw", "alpha"]

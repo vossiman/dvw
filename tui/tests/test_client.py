@@ -50,6 +50,13 @@ def test_short_repo_strips_github_prefixes():
     assert w2.short_repo == "vossiman/beta"
 
 
+def test_stored_always_on_is_read_and_unknown_when_absent():
+    assert Workspace.from_api({"id": "a", "always_on": True}).always_on is True
+    assert Workspace.from_api({"id": "a", "always_on": False}).always_on is False
+    assert Workspace.from_api({"id": "a"}).always_on is None
+    assert Workspace.from_api({"id": "a", "always_on": "yes"}).always_on is None
+
+
 async def test_workspaces_with_status_merges_liveness():
     ws = await make_client(ok_handler).workspaces_with_status()
     assert {w.id: w.liveness for w in ws} == {"alpha": "alive", "beta": "stopped"}

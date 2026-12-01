@@ -59,6 +59,7 @@ class Workspace:
     image_current: bool | None = None  # merged in from /containers/status
     missing_mounts: list[dict] = field(default_factory=list)  # ditto
     activity: dict | None = None
+    always_on: bool | None = None  # stored flag; None = not reported
 
     @property
     def short_repo(self) -> str:
@@ -76,6 +77,7 @@ class Workspace:
             provider=d.get("provider", ""),
             last_used_at=d.get("last_used_at"),
             created_on=d.get("created_on"),
+            always_on=d["always_on"] if isinstance(d.get("always_on"), bool) else None,
         )
 
 
@@ -259,6 +261,9 @@ def _parse_stop(value: object) -> dict | None:
     return {"result": value["result"], "at": at, "idle_seconds": idle}
 
 
+T3_STATES = ("off", "running", "down", "unknown")
+
+
 def parse_activity(entry: object) -> dict | None:
     """Only render bounded numeric values and known labels from the wire."""
     if not isinstance(entry, dict) or type(entry.get("observation_only")) is not bool:
@@ -275,6 +280,15 @@ def parse_activity(entry: object) -> dict | None:
              "observation_only": entry["observation_only"],
              "signals": _parse_signals(entry.get("signals")),
              "stop": _parse_stop(entry.get("stop"))}
+    # Both fields are absent on services before DVW-36, where a stored flag
+    # hid the t3 reason. A value from a newer service reads as unknown.
+    flag, t3 = entry.get("always_on"), entry.get("t3")
+    if "always_on" not in entry:
+        if state != "stopped":      # which hid the flag
+            flag = state == "always-on" and "t3" not in reasons
+        t3 = "running" if "t3" in reasons or clean["signals"].get("t3_servers") else "unknown"
+    clean["always_on"] = flag if type(flag) is bool else None
+    clean["t3"] = t3 if isinstance(t3, str) and t3 in T3_STATES else "unknown"
     for field in ("observed_at", "idle_since", "idle_seconds", "remaining_seconds", "timeout_seconds"):
         value = entry.get(field, 3600 if field == "timeout_seconds" else None)
         limit = 253402300799 if field.endswith("_at") or field == "idle_since" else 10**12

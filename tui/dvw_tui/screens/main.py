@@ -390,7 +390,7 @@ class MainScreen(Screen):
         if workspace.liveness == "stopped":
             # A stopped workspace has nothing live to report; keep the lines
             # that explain why it is stopped and what would happen next.
-            lines = [(k, v) for k, v in lines if k in ("activity", "mode", "timeout", "last stop")]
+            lines = [(k, v) for k, v in lines if k in ("activity", "mode", "always-on", "T3", "timeout", "last stop")]
             if not any(k == "last stop" for k, _ in lines):
                 return
         for label, value in lines:
