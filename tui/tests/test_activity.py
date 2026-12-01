@@ -266,3 +266,15 @@ async def test_stopped_workspace_shows_its_last_stop(fake_client):
         body = str(app.query_one('#inspect-body').content)
         assert 'auto-stopped' in body and 'after 60m idle' in body
         assert 'automatic stop' in body
+
+
+async def test_manually_stopped_workspace_still_shows_flag_and_t3(fake_client):
+    from dvw_tui.app import DvwApp
+    fake_client._workspaces[1].activity = entry('stopped', True, 'down', workspace_id='beta')
+    app = DvwApp(client=fake_client)
+    async with app.run_test() as pilot:
+        await pilot.pause(0.4)
+        app.screen._render_inspect('beta', fake_client._inspect['beta'])
+        body = str(app.query_one('#inspect-body').content)
+        assert 'always-on     set' in body and 'T3            enabled but down' in body
+        assert 'timeout' not in body and 'mode' not in body

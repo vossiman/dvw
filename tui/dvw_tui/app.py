@@ -184,8 +184,8 @@ class DvwApp(App):
                         severity="error")
             return
         turn_on = not workspace.always_on
-        message = (f"Set always-on for {workspace.id}? It is then never stopped "
-                   "automatically." if turn_on else
+        message = (f"Set always-on for {workspace.id}? It prevents new automatic "
+                   "stops; a stop already sent may still finish." if turn_on else
                    f"Clear always-on for {workspace.id}? It can then be stopped "
                    "when idle.")
 

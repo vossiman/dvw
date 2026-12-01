@@ -186,7 +186,9 @@ async def test_menu_sets_or_clears_always_on_after_confirming(
         await pilot.pause()
         await _choose_always_on(pilot)
         assert isinstance(app.screen, ConfirmScreen)
-        assert word in app.screen._message and "suspended" not in calls
+        assert word in app.screen._message and "never" not in app.screen._message
+        assert ("already sent" in app.screen._message) is (not current)
+        assert "suspended" not in calls
         await pilot.press("y")
         await pilot.pause()
         assert calls["suspended"] == argv
