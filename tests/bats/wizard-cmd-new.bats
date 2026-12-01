@@ -292,7 +292,7 @@ EOF
 # when the HTTPS->SSH retry fires) instead of returning immediately.
 #
 # FIFOs order the steps, so the result does not depend on elapsed time. The
-# `read -t` only stops a hang if the marker never starts.
+# `read -t` limits only stop a hang when the marker is broken.
 @test "_fetch_remote_branches: does not wait on the progress marker" {
   local started="$BATS_TEST_TMPDIR/started" release="$BATS_TEST_TMPDIR/release"
   mkfifo "$started" "$release"
@@ -302,7 +302,7 @@ EOF
   sleep() {
     printf 'sha\trefs/heads/LEAKED\n'
     printf 'started\n' >&7
-    read -r -u 8
+    read -r -t 60 -u 8 || true
     touch "$BATS_TEST_TMPDIR/marker-outlived-command"
     return 1
   }
