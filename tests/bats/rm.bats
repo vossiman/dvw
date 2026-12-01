@@ -25,7 +25,7 @@ setup() {
 @test "cmd_rm --yes skips the running-workspace confirm" {
   run cmd_rm w1 --yes < /dev/null
   [ "$status" -eq 0 ]
-  ! grep -q "assuming no" <<<"$output"
+  ! grep -q "assuming no" <<<"$output" || false
 }
 
 @test "cmd_rm on a running workspace without --yes fails closed non-TTY" {
@@ -56,7 +56,7 @@ setup() {
   }
   run cmd_rm w1 --yes < /dev/null
   [ "$status" -eq 0 ]
-  ! grep -q "assuming no" <<<"$output"
+  ! grep -q "assuming no" <<<"$output" || false
 }
 
 @test "cmd_rm catalog-only answers-no aborts" {

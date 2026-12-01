@@ -14,8 +14,8 @@ setup() {
 }
 
 @test "the unit grants real home paths, not %h, and no devpod agent dir" {
-  ! grep -qE '^ReadWritePaths=.*%h' "$UNIT"
-  ! grep -qE '^ReadWritePaths=.*\.devpod' "$UNIT"
+  ! grep -qE '^ReadWritePaths=.*%h' "$UNIT" || false
+  ! grep -qE '^ReadWritePaths=.*\.devpod' "$UNIT" || false
 }
 
 @test "both installers rewrite that path for the running user" {
@@ -52,7 +52,7 @@ setup() {
 
 @test "the unit grants the fleet proof dir and not its parent" {
   grep -qxF 'ReadWritePaths=-/home/vossi/devpod/aicodingsetup/fleet' "$UNIT"
-  ! grep -qE '^ReadWritePaths=-?/home/vossi/devpod/aicodingsetup/?$' "$UNIT"
+  ! grep -qE '^ReadWritePaths=-?/home/vossi/devpod/aicodingsetup/?$' "$UNIT" || false
 }
 
 @test "render_unit rewrites the fleet path for the running user" {

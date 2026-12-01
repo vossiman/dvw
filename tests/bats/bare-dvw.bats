@@ -114,5 +114,5 @@ setup() {
   run main
   [ "$status" -eq 3 ]
   echo "$output" | grep -qi 'exited with rc=3'
-  ! echo "$output" | grep -qi 'unavailable'
+  ! echo "$output" | grep -qi 'unavailable' || false
 }

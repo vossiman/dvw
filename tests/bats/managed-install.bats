@@ -335,8 +335,8 @@ EOF
   [ "$(readlink "$AICODING_DATA_DIR/previous/dvw" 2>/dev/null || printf absent)" = "$previous_before" ]
   run "$HOME/.local/bin/dvw"
   [ "$output" = one ]
-  ! compgen -G "$HOME/.local/bin/dvw.backup.*" >/dev/null
-  ! compgen -G "$DVW_STATE_DIR/version.backup.*" >/dev/null
+  ! compgen -G "$HOME/.local/bin/dvw.backup.*" >/dev/null || false
+  ! compgen -G "$DVW_STATE_DIR/version.backup.*" >/dev/null || false
 }
 
 @test "marker backup failure aborts before activation and preserves launcher and marker" {
@@ -365,8 +365,8 @@ EOF
   [ "$(readlink "$AICODING_DATA_DIR/previous/dvw" 2>/dev/null || printf absent)" = "$previous_before" ]
   run "$HOME/.local/bin/dvw"
   [ "$output" = one ]
-  ! compgen -G "$HOME/.local/bin/dvw.backup.*" >/dev/null
-  ! compgen -G "$DVW_STATE_DIR/version.backup.*" >/dev/null
+  ! compgen -G "$HOME/.local/bin/dvw.backup.*" >/dev/null || false
+  ! compgen -G "$DVW_STATE_DIR/version.backup.*" >/dev/null || false
 }
 
 @test "launcher commit failure rolls back current launcher and version marker" {

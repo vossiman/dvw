@@ -146,7 +146,7 @@ EOF
   run bash "$SCRIPT" --unattended --source /tmp/selected-dvw --version "$sha"
   [ "$status" -ne 0 ]
   [[ "$output" == *"minimal common updater missing"* ]]
-  ! grep -q 'dvw-install' "$HOME/calls"
+  ! grep -q 'dvw-install' "$HOME/calls" || false
 }
 
 @test "unattended Pi enrollment requires a full source/version pair" {

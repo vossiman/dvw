@@ -299,7 +299,7 @@ EOF
   run _dvw_ensure_ssh_alias myws
   [ "$status" -eq 0 ]
   [ "$(grep -cxF '# DevPod Start myws.devpod' "$DVW_SSH_CONFIG")" -eq 1 ]
-  ! grep -q "ForwardAgent yes" "$DVW_SSH_CONFIG"
+  ! grep -q "ForwardAgent yes" "$DVW_SSH_CONFIG" || false
   grep -q -- "--agent-forwarding=false" "$DVW_SSH_CONFIG"
   # Assert the EFFECTIVE value, not the directive text.
   run "$REAL_SSH" -F "$DVW_SSH_CONFIG" -G myws.devpod

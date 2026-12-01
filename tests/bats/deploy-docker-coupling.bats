@@ -40,7 +40,7 @@ setup() {
 @test "host-install.sh reenables (not just enables) the service" {
   INSTALL="$DVW_ROOT/catalog-service/deploy/host-install.sh"
   grep -qE '^\s*sudo systemctl reenable dvw-catalog\.service' "$INSTALL"
-  ! grep -qE '^\s*sudo systemctl enable dvw-catalog\.service' "$INSTALL"
+  ! grep -qE '^\s*sudo systemctl enable dvw-catalog\.service' "$INSTALL" || false
 }
 
 @test "host-update.sh reenables when the unit files changed" {
@@ -66,7 +66,7 @@ setup() {
   grep -qx 'SupplementaryGroups=docker' "$DVW_ROOT/catalog-service/deploy/dvw-docker-proxy.service"
   # -x, not a plain substring match: the catalog unit's comment block
   # deliberately says "NO SupplementaryGroups=docker" to explain why.
-  ! grep -qx 'SupplementaryGroups=docker' "$DVW_ROOT/catalog-service/deploy/dvw-catalog.service"
+  ! grep -qx 'SupplementaryGroups=docker' "$DVW_ROOT/catalog-service/deploy/dvw-catalog.service" || false
 }
 
 @test "host-install renders SocketUser and installs both proxy units; compose proxy is gone" {
@@ -74,6 +74,8 @@ setup() {
   grep -q 'dvw-docker-proxy.socket dvw-docker-proxy.service' "$DVW_ROOT/catalog-service/deploy/host-install.sh"
   grep -q 'useradd --system' "$DVW_ROOT/catalog-service/deploy/host-install.sh"
   [ ! -e "$DVW_ROOT/catalog-service/deploy/docker-proxy.compose.yml" ]
-  ! grep -q '2375' "$DVW_ROOT/catalog-service/deploy/host-install.sh"
-  ! grep -q '2375' "$DVW_ROOT/catalog-service/deploy/host-update.sh"
+  # host-install.sh may mention the port only to warn about a leftover proxy.
+  ! grep -vE "^[[:space:]]*(#|echo .*>&2$|if ss -ltn 2>/dev/null [|] grep -q '127.0.0.1:2375'; then$)" \
+      "$DVW_ROOT/catalog-service/deploy/host-install.sh" | grep -q '2375' || false
+  ! grep -q '2375' "$DVW_ROOT/catalog-service/deploy/host-update.sh" || false
 }

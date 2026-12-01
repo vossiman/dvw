@@ -138,7 +138,7 @@ _load_up_guard_container_exists() {
   _dvw_ensure_ssh_alias() { echo "reconciled:$1" >> "$MODES_LOG"; return 0; }
   run _dvw_safe_devpod_up myws --ide none
   [ "$status" -ne 0 ]
-  ! grep -q "reconciled:myws" "$MODES_LOG"
+  ! grep -q "reconciled:myws" "$MODES_LOG" || false
 }
 
 # A reconcile failure must never be reported as an up failure — callers branch
@@ -156,7 +156,7 @@ _load_up_guard_container_exists() {
   run _dvw_safe_devpod_up myws --ide none
   [ "$status" -ne 0 ]
   # The whole point: no second container.
-  ! grep -q "devpod up myws" "$MODES_LOG"
+  ! grep -q "devpod up myws" "$MODES_LOG" || false
 }
 
 @test "_dvw_safe_devpod_up: a different workspace is not blocked" {
@@ -326,7 +326,7 @@ cursoropen:myws" ]
   catalog_workspace_ids() { printf 'realws\n'; }
   run _dvw_safe_devpod_up zombiews --ide none
   [ "$status" -ne 0 ]
-  ! grep -q "devpod up zombiews" "$MODES_LOG"
+  ! grep -q "devpod up zombiews" "$MODES_LOG" || false
 }
 
 @test "_dvw_safe_devpod_up: catalog-listed id proceeds" {

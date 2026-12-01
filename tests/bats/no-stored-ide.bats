@@ -32,5 +32,5 @@ setup() {
   run cmd_recreate legacy
   [ "$status" -eq 0 ]
   grep -qx "devpod up legacy --recreate --ide none" "$CALLS"
-  ! grep -q cursor "$CALLS"
+  ! grep -q cursor "$CALLS" || false
 }

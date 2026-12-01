@@ -67,7 +67,7 @@ _stub_recreate_deps() {
   UP_RC=1
   run cmd_recreate demo
   [ "$status" -ne 0 ]
-  ! grep -q "reconciled:demo" "$BATS_TEST_TMPDIR/calls"
+  ! grep -q "reconciled:demo" "$BATS_TEST_TMPDIR/calls" || false
 }
 
 @test "dispatch: dvw pin-rebuild reaches cmd_pin_rebuild with its args" {
