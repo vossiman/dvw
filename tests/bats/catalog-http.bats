@@ -142,17 +142,20 @@ EOF
   cat >"$TMPDIR_T/server.py" <<'EOF'
 import socket, sys
 path, log = sys.argv[1:]
-s = socket.socket(socket.AF_UNIX); s.bind(path); s.listen(5); s.settimeout(5)
+s = socket.socket(socket.AF_UNIX); s.bind(path); s.listen(5); s.settimeout(60)
 try:
-    while True:
+    done = False
+    while not done:
         c, _ = s.accept()
         while True:
             line = c.recv(65536).split(b"\r\n")[0].decode()
             if not line:
                 break
-            open(log, "a").write(line + "\n")
+            done = " /quit " in line
+            if not done:
+                open(log, "a").write(line + "\n")
             c.sendall(b"HTTP/1.1 204 No Content\r\n\r\n")
-        c.close(); s.settimeout(1)
+        c.close()
 except TimeoutError:
     pass
 EOF
@@ -161,6 +164,7 @@ EOF
   source "$DVW_ROOT/lib/catalog-http-lib.sh"
   run _catalog_req DELETE '/v1/workspaces/{alpha,beta}'
   run _catalog_req DELETE '/v1/workspaces/x[1-3]'
+  run _catalog_req POST /quit
   wait
   run cat "$TMPDIR_T/log"
   [ "${#lines[@]}" -eq 2 ]
