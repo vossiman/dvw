@@ -156,18 +156,44 @@ def window_label(w: WindowInfo, now: int) -> Text:
     return text
 
 
+T3_LABELS = {"running": "T3 running", "down": "T3 down"}
+
+
 def activity_cell(activity: dict | None) -> Text:
+    """What the workspace does, then why it is exempt: the stored flag reads
+    `always-on`, the T3 exemption `T3 running` or `T3 down`."""
     activity = parse_activity(activity)
-    if activity is None or activity["state"] == "unknown":
+    if activity is None:
         return Text("activity unknown", style=SUBTLE)
-    state = activity["state"]
+    state, t3 = activity["state"], activity["t3"]
+    parts = []
     if state == "active":
-        return Text(", ".join(ACTIVITY_REASONS[r] for r in activity["reasons"]), style=GREEN)
-    if state == "idle":
-        return Text(f"idle {activity['idle_seconds'] // 60}m", style=YELLOW)
-    if state == "always-on" and "t3" in activity["reasons"]:
-        return Text("always-on (t3)", style=SUBTLE)
-    return Text(state, style=SUBTLE)
+        parts.append((", ".join(ACTIVITY_REASONS[r] for r in activity["reasons"]), GREEN))
+    elif state == "idle":
+        parts.append((f"idle {activity['idle_seconds'] // 60}m", YELLOW))
+    elif state == "stopped":
+        parts.append((state, SUBTLE))
+    elif state == "always-on" and activity["always_on"]:
+        parts.append(("always-on", SUBTLE))
+    parts += _t3_parts(t3)
+    if not parts:
+        parts.append(("always-on" if state == "always-on" else "activity unknown", SUBTLE))
+    return _joined(parts)
+
+
+def _t3_parts(t3: str) -> list[tuple[str, str]]:
+    if t3 not in T3_LABELS:
+        return []
+    return [(T3_LABELS[t3], f"bold {RED}" if t3 == "down" else SUBTLE)]
+
+
+def _joined(parts: list[tuple[str, str]]) -> Text:
+    text = Text()
+    for i, (label, style) in enumerate(parts):
+        if i:
+            text.append(" · ", style=SUBTLE)
+        text.append(label, style=style)
+    return text
 
 
 ACTIVE_MARK = "◉"
@@ -178,13 +204,18 @@ def activity_row_cell(activity: dict | None) -> Text:
     mark, since the reasons (Cursor, tmux, …) live in the inspect pane."""
     clean = parse_activity(activity)
     if clean is not None and clean["state"] == "active":
-        return Text(ACTIVE_MARK, style=f"bold {GREEN}")
+        return _joined([(ACTIVE_MARK, f"bold {GREEN}"), *_t3_parts(clean["t3"])])
     return activity_cell(clean)
 
 
 _SIGNAL_LABELS = (("tmux_sessions", "tmux"), ("terminals", "terminals"), ("agents", "agents"),
                   ("cursor_connections", "cursor"), ("vscode_connections", "vscode"),
                   ("t3_servers", "t3"))
+
+
+_FLAG_DETAIL = {True: "set", False: "not set", None: "unknown"}
+_T3_DETAIL = {"off": "not enabled", "running": "running, exempt from stop",
+              "down": "enabled but down, exempt from stop", "unknown": "unknown"}
 
 
 def _clock(value: float) -> str:
@@ -214,6 +245,8 @@ def activity_lines(activity: dict | None, now: float | None = None) -> list[tupl
         pairs.append(("would stop in" if watching else "stops in",
                       f"{(remaining + 59) // 60}m" if remaining else "now"))
     pairs.append(("mode", "observation-only" if watching else "automatic stop"))
+    pairs.append(("always-on", _FLAG_DETAIL[clean["always_on"]]))
+    pairs.append(("T3", _T3_DETAIL[clean["t3"]]))
     signals = clean["signals"]
     if not signals or any(v is None for v in signals.values()):
         pairs.append(("signals", "unknown"))     # a null is never a measured zero

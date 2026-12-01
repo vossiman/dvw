@@ -91,7 +91,12 @@ main() {
   # moments later and refreshes the cache synchronously after the pull, so a
   # concurrent background fetch is pure racing (ref locks) for nothing.
   [[ "${1:-}" == update ]] || dvw_update_refresh_if_stale
-  dvw_update_maybe_nudge "${1:-}"
+  # `dvw always-on <id>` prints a value that scripts read: keep stdout clean.
+  if [[ "${1:-}" == always-on ]]; then
+    dvw_update_maybe_nudge "$1" >&2
+  else
+    dvw_update_maybe_nudge "${1:-}"
+  fi
 
   # `dvw config` must work even when the catalog is unreachable — it's how you
   # fix a wrong host — so handle it before the reachability gate below.
@@ -124,6 +129,8 @@ main() {
       shift; cmd_rm "$@" ;;
     update)
       shift; cmd_update "$@" ;;
+    always-on)
+      shift; cmd_always_on "$@" ;;
     stop)
       shift; cmd_stop "$@" ;;
     start)
@@ -158,7 +165,7 @@ main() {
         exit "$tui_rc"
       else
         ui_error "the dvw TUI is unavailable — $(_dvw_tui_unavailable_reason)"
-        ui_info "subcommands: <id> | attach | push | pull | watch | clipd | new | rm | stop | start | recreate | pin-rebuild | update | status | doctor | audit | config | -l"
+        ui_info "subcommands: <id> | attach | push | pull | watch | clipd | new | rm | always-on | stop | start | recreate | pin-rebuild | update | status | doctor | audit | config | -l"
         exit 1
       fi ;;
     *)

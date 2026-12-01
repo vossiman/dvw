@@ -78,12 +78,20 @@ catalog_workspace_add() {
   esac
 }
 
+# The catalog's workspace id rule (models.py _ID_PATTERN, at most 128), minus
+# the path components "." and "..". curl would expand {} and [] in a URL.
+catalog_workspace_id_valid() {
+  local LC_ALL=C
+  [[ "$1" =~ ^[A-Za-z0-9._-]{1,128}$ && "$1" != . && "$1" != .. ]]
+}
+
 # Remove workspace by ID. Returns success even if ID not present (DELETE is
-# idempotent, matching the original).
+# idempotent). An unreachable catalog or any other error is a failure.
 catalog_workspace_remove() {
   local id="$1"
-  _catalog_req DELETE "/v1/workspaces/$id" >/dev/null
-  return 0
+  _catalog_req DELETE "/v1/workspaces/$id" >/dev/null && return 0
+  [[ "$DVW_CAT_STATUS" == "404" ]] && return 0
+  return 1
 }
 
 # Bump last_used_at. This also resets the workspace's idle countdown and
@@ -96,6 +104,28 @@ catalog_workspace_touch() {
   _catalog_req POST "/v1/workspaces/$id/touch" >/dev/null && return 0
   [[ "$DVW_CAT_STATUS" == "404" ]] && return 0
   return 1
+}
+
+# Print the stored always_on flag: on or off.
+catalog_workspace_always_on() {
+  local id="$1" body
+  body=$(catalog_workspace_get "$id") || return 1
+  jq -re 'if .always_on == true then "on" elif .always_on == false then "off" else empty end' \
+    <<<"$body" 2>/dev/null || {
+      echo "catalog does not report always_on for $id (service too old?)" >&2
+      return 1
+    }
+}
+
+# Args: id on|off. Succeeds only when the service confirms the new value.
+catalog_workspace_set_always_on() {
+  local id="$1" value="$2" flag body
+  [[ "$value" == on ]] && flag=true || flag=false
+  body=$(_catalog_req PATCH "/v1/workspaces/$id" "{\"always_on\":$flag}") \
+    && jq -e --argjson want "$flag" '.always_on == $want' <<<"$body" >/dev/null 2>&1 || {
+      echo "catalog: failed to set always_on for $id" >&2
+      return 1
+    }
 }
 
 # ---- client-local: devpod context + per-machine workspace.json -------------

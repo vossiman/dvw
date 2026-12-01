@@ -35,7 +35,8 @@ The DevPod Desktop app stores workspace metadata locally per machine. Switching 
 | `dvw watch [status\|start\|stop\|run]` | bastion push watcher: relays fresh Termius paste-uploads (`/tmp/<uuid>.<ext>`) into `/tmp/` of every workspace this machine is attached to, unattended, so a phone paste is paste, pause, enter in one tab. Armed on connect when `DVW_PUSH_WATCH=1` is in the dvw config (`install-bastion.sh` sets it); exits by itself once no session is live. Images, pdf, txt, md only. |
 | `dvw -l` | list workspaces (MRU order) |
 | `dvw new` | bare: opens the TUI's new-workspace wizard (same requirements as bare `dvw`). Flag-driven (no TUI/tty needed): `dvw new --repo <url> --name <name> [--branch <b>] [--init-empty] [--seed-devcontainer] [--yes]` — creates the workspace and appends it to the catalog. See [Create a new workspace](#create-a-new-workspace). |
-| `dvw rm <id>` | delete workspace + remove from catalog (confirm if running) |
+| `dvw rm <id>` | delete workspace + remove from catalog (confirm if running). Says so when the workspace has always-on set, because that setting goes with the entry |
+| `dvw always-on <id> [on\|off]` | set the stored flag that exempts a workspace from the automatic stop; without a value it prints `on` or `off` |
 | `dvw stop <id>` | `devpod stop` |
 | `dvw start <id>` | `devpod up` with the workspace's saved IDE |
 | `dvw recreate <id>` (alias `rebuild`) | pull the newest base image (`:latest`) on the provider, then rebuild the container (`devpod up --recreate`) |
@@ -251,6 +252,8 @@ dvw new
 ```
 
 The `sudo rm` step requires interactive auth; don't try to script past it.
+
+`dvw rm` drops the catalog entry and with it the always-on flag; the new entry starts with it off. `dvw rm` announces this, and `dvw always-on <workspace-id> on` sets it again. `dvw recreate`, `rebuild` and `pin-rebuild` keep the entry, so they keep the flag.
 
 ## Updating a running container
 
@@ -515,15 +518,24 @@ Bash logic is covered by bats (`tests/bats/`, including wizard seed/probe and TU
 ### Activity and automatic stop
 
 The workspace TUI shows coding activity alongside running state: tmux,
-Cursor/VS Code connected, terminal, agent, always-on, or activity unknown.
+Cursor/VS Code connected, terminal, agent, always-on, T3 running, T3 down, or
+activity unknown.
 An idle workspace shows `idle 23m` in the list. The inspect pane carries the
 detail: when it stops (or would stop), the mode, the raw signal counts, when
 it went idle, the timeout, and the last automatic stop.
 
 The catalogue samples independently of the TUI, so clients share a countdown.
 The default is 60 minutes, configurable per workspace through the catalogue's
-`idle_timeout_minutes` and `always_on` PATCH fields. A workspace running a T3
-server is exempt and shows `always-on (t3)`.
+`idle_timeout_minutes` PATCH field. These are exempt, and shown apart:
+
+| Shown | Meaning |
+|--|--|
+| `always-on` | the stored flag is set: `dvw always-on <id> on`, or the TUI's `x` menu |
+| `T3 running` | no flag needed, a T3 server runs |
+| `T3 down` | T3 is enabled on the host but no server runs; fix it or `t3-stop` in the container |
+
+Both can apply, for example `always-on · T3 down`. The inspect pane lists the
+flag and T3 on their own lines.
 
 Stopping is off unless the catalogue runs with `CATALOG_ACTIVITY_ENFORCE=true`.
 When it is on, an idle workspace is stopped at the end of its countdown and

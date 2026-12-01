@@ -22,6 +22,12 @@ cmd_rm() {
     return 1
   fi
 
+  # The flag lives in the catalog entry, so it goes with it.
+  local had_always_on
+  had_always_on=$(catalog_workspace_always_on "$id" 2>/dev/null) || had_always_on=""
+  [[ "$had_always_on" != on ]] \
+    || ui_status_warn "$id has always-on set; removing it drops that setting"
+
   local known_locally=0
   if command -v devpod >/dev/null 2>&1 \
      && devpod list --output json 2>/dev/null \
@@ -63,6 +69,37 @@ cmd_rm() {
   # No-op when no local stanza exists (e.g. catalog-only removal on a machine
   # that never opened it).
   _dvw_remove_ssh_alias "$id"
+  [[ "$had_always_on" != on ]] \
+    || ui_status_warn "always-on was dropped with $id; if you create it again: dvw always-on $id on"
+}
+
+# dvw always-on <id> [on|off]: the stored flag that exempts a workspace from
+# the automatic stop. Without a value it prints on or off.
+cmd_always_on() {
+  local id="${1:-}" value="${2:-}"
+  if [[ -z "$id" || "$id" == -* ]] || (($# > 2)) \
+     || [[ $# -eq 2 && "$value" != on && "$value" != off ]]; then
+    ui_error "usage: dvw always-on <workspace-id> [on|off]"
+    return 1
+  fi
+  if ! catalog_workspace_id_valid "$id"; then
+    ui_error "not a workspace id: $id"
+    return 1
+  fi
+  if ! catalog_workspace_get "$id" >/dev/null 2>&1; then
+    ui_error "workspace not in catalog: $id"
+    return 1
+  fi
+  if [[ -z "$value" ]]; then
+    catalog_workspace_always_on "$id"
+    return $?
+  fi
+  if [[ "${DVW_DRY_RUN:-}" == "1" ]]; then
+    ui_info "[dry-run] would set always-on $value for $id"
+    return 0
+  fi
+  catalog_workspace_set_always_on "$id" "$value" || return 1
+  ui_status_ok "always-on $value: $id"
 }
 
 cmd_stop() {

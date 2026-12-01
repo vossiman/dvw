@@ -16,7 +16,7 @@ def ws(**kw):
 
 def sample(**kw):
     values = dict(workspace_id='w', container_id='c', started_at='start',
-                  running=True, signals=dict(IDLE))
+                  running=True, t3_enabled=False, signals=dict(IDLE))
     values.update(kw)
     return ActivitySample(**values)
 
@@ -115,6 +115,8 @@ async def test_always_on_is_never_stopped():
     sample(signals={**IDLE, 't3_servers': 1}),        # T3
     sample(signals={**IDLE, 'terminals': None}),      # a null signal
     sample(signals={}),                               # nothing measured
+    sample(t3_enabled=True),                          # T3 enabled but down
+    sample(t3_enabled=None),                          # enabled file not readable
     sample(complete=False),                           # partial probe
     sample(container_id='other'),                     # different container
     sample(started_at='later'),                       # restarted
@@ -132,6 +134,7 @@ async def test_recheck_that_is_not_the_same_idle_blocks_the_stop(recheck):
 @pytest.mark.parametrize('recheck', [
     sample(signals={**IDLE, 'agents': 1}),
     sample(signals={**IDLE, 't3_servers': 1}),
+    sample(t3_enabled=True),
 ])
 async def test_activity_seen_by_the_recheck_costs_a_full_new_timeout(recheck):
     r = Rig()
@@ -144,6 +147,31 @@ async def test_activity_seen_by_the_recheck_costs_a_full_new_timeout(recheck):
     assert r.view().remaining_seconds == 3600
     await r.run()
     assert r.inspector.stops == []
+
+
+async def test_t3_enabled_without_a_server_is_never_stopped():
+    r = Rig()
+    r.inspector.recheck = [sample(t3_enabled=True)]
+    for t in range(0, 4 * 3600, 30):
+        r.t = float(t)
+        r.observer.update([r.w], [sample(t3_enabled=True)], now=r.t, wall=10000 + r.t)
+        assert r.view().t3 == 'down' and r.view().remaining_seconds is None
+        await r.run()
+    assert r.inspector.stops == [] and r.inspector.fresh_calls == []
+
+
+async def test_disabling_t3_starts_the_countdown_from_zero_then_stops():
+    r = Rig()
+    for t in range(0, 7200, 30):
+        r.t = float(t)
+        r.observer.update([r.w], [sample(t3_enabled=True)], now=r.t, wall=10000 + r.t)
+    for elapsed in range(0, 3601, 30):
+        r.t = 7200.0 + elapsed
+        r.observer.update([r.w], [sample()], now=r.t, wall=10000 + r.t)
+        assert r.view().idle_seconds == elapsed
+        assert r.inspector.stops == []
+        await r.run()
+    assert r.inspector.stops == [('c', 10)]
 
 
 async def test_touch_during_recheck_cancels_the_stop():

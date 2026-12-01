@@ -18,6 +18,7 @@ MENU_ITEMS = [
     ("start", "S      start"),
     ("rebuild", "r      rebuild"),
     ("pin-rebuild", "u      rebuild onto newest image"),
+    ("always-on", "      always-on: set or clear"),
     ("remove", "X      remove"),
     ("new", "n      new workspace"),
     ("doctor", "d      doctor"),

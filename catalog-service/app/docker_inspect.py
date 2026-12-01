@@ -44,6 +44,7 @@ from .activity import ActivitySample
 from .stopper import StopRefused, StopUncertain
 from .fleet import FleetMember, parse_docker_time
 from .probe import ProbeMissing, ProbeReport, run_probe
+from .t3_envs import t3_enabled
 
 
 def _ws_id_from_mounts(mounts: list[dict], prefix: str) -> str | None:
@@ -629,6 +630,11 @@ class DockerInspector:
             if report.tmux and report.tmux.sessions:
                 sample.signals["tmux_sessions"] = len(report.tmux.sessions)
             sample.signals["agents"] = len(report.agents) if report.agents is not None else None
+        # Read as late as possible. A first `t3-start` writes the file only once
+        # its server is ready, so a server still starting can be missed.
+        for sample in result:
+            sample.t3_enabled, sample.t3_error = t3_enabled(
+                self._settings.t3_envs_root, sample.workspace_id)
         return result
 
     # ---- fleet proof -------------------------------------------------------

@@ -231,7 +231,8 @@ allowlisting proxy reachable only over a mode-0600 unix socket, so the
 
 All env vars are prefixed `CATALOG_` (see `deploy/catalog.env.example`):
 `CATALOG_DATA_DIR`, `CATALOG_DOCKER_HOST`, `CATALOG_TOKEN`,
-`CATALOG_RESOLVE_CACHE_TTL`, `CATALOG_CANONICAL_REPO` (its `devcontainer.json`
+`CATALOG_RESOLVE_CACHE_TTL`, `CATALOG_T3_ENVS_DIR` (see
+[Automatic stop](#automatic-stop)), `CATALOG_CANONICAL_REPO` (its `devcontainer.json`
 at the newest `main` commit with passing tests is what `missing_mounts` in the
 status and inspect responses is measured against) and
 `CATALOG_CANONICAL_DEVCONTAINER_URL` (overrides it).
@@ -243,7 +244,8 @@ Clients use `DVW_CATALOG_HOST` / `DVW_CATALOG_SOCK`
 `GET /v1/containers/activity` returns the catalogue's shared activity snapshot.
 A background task samples catalogued workspaces every 30 seconds, even with no
 TUI open. Each row reports `state`, `reasons`, `signals`, `observed_at`,
-`idle_since`, `idle_seconds`, `remaining_seconds`, `timeout_seconds`, and
+`idle_since`, `idle_seconds`, `remaining_seconds`, `timeout_seconds`,
+`always_on` (the stored flag), `t3` (`off`, `running`, `down` or `unknown`) and
 `observation_only` (`true` while automatic stop is off, `false` when
 `CATALOG_ACTIVITY_ENFORCE=true`; see [Automatic stop](#automatic-stop) below),
 plus `stop` when an automatic stop was recorded.
@@ -253,7 +255,17 @@ The default timeout is 60 minutes. Configure a workspace through the existing
 `{"always_on":true}`. The timeout accepts whole minutes from 1 to 10080;
 `always_on` defaults to false. Overrides persist in the catalogue. Observation
 history is deliberately in memory: service restarts begin a new observation
-period. Policy changes also reset idle credit.
+period. Policy changes also reset idle credit. `dvw always-on <id> [on|off]`
+reads and sets the flag. Only `DELETE` drops it, and only `dvw rm` sends that;
+a later create starts with it off.
+
+The state `always-on` does not mean the flag is set: a running T3 server gives
+it too. Read `always_on` and `t3` to tell them apart. T3 enabled with no server
+is `t3: "down"`. On a running workspace without the flag it comes with
+`state: "unknown"`, or `active` while a session runs. With the flag set the
+state is `always-on`, and without a running container it is `stopped`. It has no state or reason of its own because released clients drop a record
+with a value they do not know, while they ignore unknown fields; `unknown` is
+also what they can show without claiming that T3 is up or the flag is set.
 
 A live tmux session (including detached), recognized Cursor/VS Code connection,
 interactive terminal, or coding agent gives positive activity evidence. Idle
@@ -287,8 +299,15 @@ traffic is not treated as coding activity.
 With `CATALOG_ACTIVITY_ENFORCE=true` the catalog stops a workspace container
 once it has accumulated its idle timeout. It is off by default.
 
-- Exempt: workspaces with `always_on: true`, and any workspace running a T3
-  server (reported by the probe as `t3_servers`, shown as `always-on (t3)`).
+- Exempt: workspaces with `always_on: true`; any workspace running a T3 server
+  (reported by the probe as `t3_servers`); and any workspace whose T3 is
+  enabled but down, meaning `<id>/aicoding/enabled` exists below
+  `CATALOG_T3_ENVS_DIR` (default `~/devpod/t3-envs`, empty disables the check).
+  `t3-stop` in the container removes that file, and the countdown then starts
+  from zero. Anything but a regular file there, and any error other than
+  "not found", blocks the stop and is named in
+  the history note. The service warns at startup when the folder is missing,
+  since every workspace then counts as not enabled.
 - Update the Docker proxy first (`dvw-docker-proxy`, see `deploy/docker-proxy.md`).
   With an old proxy every stop is denied and recorded as `stop-failed`.
 - Before stopping, the catalog takes a fresh uncached sample and stops only if
@@ -297,11 +316,10 @@ once it has accumulated its idle timeout. It is off by default.
 - `POST /v1/workspaces/{id}/touch` resets the countdown and waits for a stop in
   flight. dvw sends it first on connect and on `dvw start`.
 - Outcomes are in `GET /v1/containers/activity` (`stop`) and, durably, in
-  `GET /v1/containers/activity/history` (events `stop`, `stop-failed`).
+  `GET /v1/containers/activity/history` (events `stop`, `stop-failed`). Change
+  events carry `always_on` and `t3`, and a change of either is an event.
 - The probe does not see processes of other users, agents outside its fixed
   list, IDE connections that are not TCP, or background jobs without a
   terminal. Set `always_on` for a workspace that depends on those:
-  `curl -s --unix-socket /run/dvw-catalog/catalog.sock -X PATCH
-  -H 'content-type: application/json' -d '{"always_on": true}'
-  http://dvw/v1/workspaces/<id>`.
+  `dvw always-on <id> on`.
 - Rollback: set the variable to `false` and restart `dvw-catalog`.

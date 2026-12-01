@@ -81,6 +81,11 @@ class Settings(BaseSettings):
     fleet_interval: float = 30.0
     fleet_watch_interval: float = 2.0
 
+    # Host folder of the T3 environments. A workspace whose
+    # <dir>/<workspace id>/aicoding/enabled exists is never stopped
+    # automatically, whether or not its T3 server runs. Empty disables the check.
+    t3_envs_dir: str = "~/devpod/t3-envs"
+
     # The floating tag every workspace runs; its build moves it only after the
     # smoke test passes, so it names the newest green image.
     latest_image: str = "ghcr.io/vossiman/devbox-base:latest"
@@ -96,6 +101,10 @@ class Settings(BaseSettings):
     @property
     def fleet_proof_file(self) -> Path | None:
         return Path(self.fleet_proof_path).expanduser() if self.fleet_proof_path else None
+
+    @property
+    def t3_envs_root(self) -> Path | None:
+        return Path(self.t3_envs_dir).expanduser() if self.t3_envs_dir else None
 
     @property
     def activity_history_path(self) -> Path | None:

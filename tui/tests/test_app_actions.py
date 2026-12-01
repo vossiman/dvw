@@ -3,13 +3,14 @@ we assert the right argv/mode is chosen, not that devpod runs."""
 
 import contextlib
 
+import pytest
 from textual.widgets import OptionList
 
 from dvw_tui import actions
 from dvw_tui.app import DvwApp
 from dvw_tui.screens.confirm import ConfirmScreen
 from dvw_tui.screens.main import WorkspaceTree
-from dvw_tui.screens.menu import MenuScreen
+from dvw_tui.screens.menu import MENU_ITEMS, MenuScreen
 
 
 async def test_enter_sshs_immediately(fake_client, monkeypatch):
@@ -156,6 +157,60 @@ async def test_confirm_dismissed_with_n_does_nothing(fake_client, monkeypatch):
         await pilot.press("n")
         await pilot.pause()
         assert "suspended" not in calls
+
+
+async def _choose_always_on(pilot):
+    await pilot.press("x")
+    await pilot.pause()
+    index = [a for a, _ in MENU_ITEMS].index("always-on")
+    for _ in range(index):
+        await pilot.press("down")
+    await pilot.press("enter")
+    await pilot.pause()
+
+
+@pytest.mark.parametrize("current, word, argv", [
+    (False, "Set always-on", ["dvw", "always-on", "alpha", "on"]),
+    (True, "Clear always-on", ["dvw", "always-on", "alpha", "off"]),
+])
+async def test_menu_sets_or_clears_always_on_after_confirming(
+        fake_client, monkeypatch, current, word, argv):
+    calls = {}
+    monkeypatch.setattr(
+        DvwApp, "_run_suspended", lambda self, argv, pause_on_fail=True:
+            calls.setdefault("suspended", argv))
+    monkeypatch.setenv("DVW_BIN", "dvw")
+    fake_client._workspaces[0].always_on = current
+    app = DvwApp(client=fake_client)
+    async with app.run_test() as pilot:
+        await pilot.pause()
+        await _choose_always_on(pilot)
+        assert isinstance(app.screen, ConfirmScreen)
+        assert word in app.screen._message and "never" not in app.screen._message
+        assert ("already sent" in app.screen._message) is (not current)
+        assert "suspended" not in calls
+        await pilot.press("y")
+        await pilot.pause()
+        assert calls["suspended"] == argv
+
+
+async def test_always_on_is_not_toggled_blind(fake_client):
+    app = DvwApp(client=fake_client)
+    async with app.run_test() as pilot:
+        await pilot.pause()
+        await _choose_always_on(pilot)
+        assert not isinstance(app.screen, ConfirmScreen)
+
+
+@pytest.mark.parametrize("current", [True, False, None])
+async def test_remove_warns_when_always_on_would_be_dropped(fake_client, current):
+    fake_client._workspaces[0].always_on = current
+    app = DvwApp(client=fake_client)
+    async with app.run_test() as pilot:
+        await pilot.pause()
+        await pilot.press("X")
+        await pilot.pause()
+        assert ("always-on" in app.screen._message) is (current is True)
 
 
 # ---------------------------------------------------------------------------

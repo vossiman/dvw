@@ -51,8 +51,6 @@ def test_overview_row_shows_only_idle_minutes():
     assert render.activity_cell(None).plain == 'activity unknown'
     assert render.activity_row_cell(None).plain == 'activity unknown'
     assert render.activity_cell({**record(), 'state': 'always-on'}).plain == 'always-on'
-    t3 = {**record(), 'state': 'always-on', 'reasons': ['t3']}
-    assert render.activity_cell(t3).plain == 'always-on (t3)'
 
 
 def test_sidebar_lines_in_observation_mode():
@@ -61,7 +59,7 @@ def test_sidebar_lines_in_observation_mode():
                                      't3_servers': 0}}
     lines = render.activity_lines(entry, now=1012)
     assert [label for label, _ in lines] == [
-        'activity', 'would stop in', 'mode', 'signals', 'idle since', 'observed', 'timeout']
+        'activity', 'would stop in', 'mode', 'always-on', 'T3', 'signals', 'idle since', 'observed', 'timeout']
     d = dict(lines)
     assert d['activity'] == 'idle 10m'
     assert d['would stop in'] == '50m'
@@ -142,6 +140,77 @@ def test_new_fields_are_parsed_and_bounded():
     assert parse_activity({**base, 'stop': {'result': 'stopped', 'at': 'yesterday'}})['stop'] is None
 
 
+NO_COUNTDOWN = {'idle_since': None, 'idle_seconds': None, 'remaining_seconds': None}
+
+
+def entry(state, always_on, t3, reasons=(), **kw):
+    return {**record(), **NO_COUNTDOWN, 'state': state, 'always_on': always_on, 't3': t3,
+            'reasons': list(reasons), **kw}
+
+
+@pytest.mark.parametrize('value, cell, row, flag, t3', [
+    (entry('always-on', True, 'off'), 'always-on', 'always-on', 'set', 'not enabled'),
+    (entry('always-on', False, 'running', ['t3']), 'T3 running', 'T3 running', 'not set',
+     'running, exempt from stop'),
+    (entry('unknown', False, 'down'), 'T3 down', 'T3 down', 'not set',
+     'enabled but down, exempt from stop'),
+    (entry('always-on', True, 'running'), 'always-on · T3 running',
+     'always-on · T3 running', 'set', 'running, exempt from stop'),
+    (entry('always-on', True, 'down'), 'always-on · T3 down', 'always-on · T3 down', 'set',
+     'enabled but down, exempt from stop'),
+    (entry('active', False, 'down', ['tmux']), 'tmux · T3 down', '◉ · T3 down', 'not set',
+     'enabled but down, exempt from stop'),
+    (entry('unknown', False, 'unknown'), 'activity unknown', 'activity unknown', 'not set',
+     'unknown'),
+])
+def test_flag_and_t3_are_told_apart(value, cell, row, flag, t3):
+    assert render.activity_cell(value).plain == cell
+    assert render.activity_row_cell(value).plain == row
+    d = dict(render.activity_lines(value, now=1000))
+    assert (d['activity'], d['always-on'], d['T3']) == (cell, flag, t3)
+
+
+def test_t3_down_stands_out():
+    cell = render.activity_row_cell(entry('unknown', False, 'down'))
+    assert render.RED in str(cell.spans[0].style)
+
+
+@pytest.mark.parametrize('value, cell, flag', [
+    ({'state': 'always-on', 'reasons': ['t3']}, 'T3 running', 'not set'),
+    ({'state': 'always-on', 'reasons': ['tmux']}, 'always-on', 'set'),
+    ({'state': 'always-on', 'reasons': [], 'signals': {'t3_servers': 1}},
+     'always-on · T3 running', 'set'),
+    ({'state': 'unknown', 'reasons': []}, 'activity unknown', 'not set'),
+    ({'state': 'stopped', 'reasons': []}, 'stopped', 'unknown'),
+])
+def test_payload_of_a_service_before_the_separate_fields(value, cell, flag):
+    old = {**record(), **NO_COUNTDOWN, **value}
+    assert render.activity_cell(old).plain == cell
+    assert dict(render.activity_lines(old, now=1000))['always-on'] == flag
+
+
+@pytest.mark.parametrize('bad', [{'t3': 'melting'}, {'t3': ['down']}, {'t3': None},
+                                 {'always_on': 'yes'}, {'always_on': None}])
+def test_unreadable_flag_or_t3_never_hides_the_rest(bad):
+    from dvw_tui.client import parse_activity
+    clean = parse_activity({**record(), 'always_on': False, 't3': 'off', **bad})
+    assert clean['idle_seconds'] == 600
+    for key in bad:
+        assert clean[key] == ('unknown' if key == 't3' else None)
+
+
+async def test_tree_shows_t3_down(fake_client):
+    from dvw_tui.app import DvwApp
+    from dvw_tui.screens.main import WorkspaceTree
+    fake_client._workspaces[0].activity = entry('unknown', False, 'down')
+    app = DvwApp(client=fake_client)
+    async with app.run_test() as pilot:
+        await pilot.pause(0.4)
+        label = app.screen.query_one(WorkspaceTree).root.children[0].label.plain
+        assert 'T3 down' in label and 'always-on' not in label
+        assert 'enabled but down' in str(app.query_one('#inspect-body').content)
+
+
 async def test_tree_and_cached_inspect_use_latest_activity(fake_client):
     from dvw_tui.app import DvwApp
     from dvw_tui.screens.main import WorkspaceTree
@@ -197,3 +266,15 @@ async def test_stopped_workspace_shows_its_last_stop(fake_client):
         body = str(app.query_one('#inspect-body').content)
         assert 'auto-stopped' in body and 'after 60m idle' in body
         assert 'automatic stop' in body
+
+
+async def test_manually_stopped_workspace_still_shows_flag_and_t3(fake_client):
+    from dvw_tui.app import DvwApp
+    fake_client._workspaces[1].activity = entry('stopped', True, 'down', workspace_id='beta')
+    app = DvwApp(client=fake_client)
+    async with app.run_test() as pilot:
+        await pilot.pause(0.4)
+        app.screen._render_inspect('beta', fake_client._inspect['beta'])
+        body = str(app.query_one('#inspect-body').content)
+        assert 'always-on     set' in body and 'T3            enabled but down' in body
+        assert 'timeout' not in body and 'mode' not in body
