@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 import re
+import stat
 from pathlib import Path
 
 # A single path component. The workspace id charset alone admits "." and "..".
@@ -21,9 +22,12 @@ def t3_enabled(root: Path | None, ws_id: str) -> tuple[bool | None, str | None]:
     if not _COMPONENT.fullmatch(ws_id):
         return None, "t3 enabled file: unsafe workspace id"
     try:
-        os.stat(root / ws_id / "aicoding" / "enabled")
+        # lstat: a symlink would resolve on the host, not in the container.
+        mode = os.lstat(root / ws_id / "aicoding" / "enabled").st_mode
     except FileNotFoundError:
         return False, None
     except OSError as exc:
         return None, f"t3 enabled file: {type(exc).__name__}"
+    if not stat.S_ISREG(mode):
+        return None, "t3 enabled file: not a regular file"
     return True, None

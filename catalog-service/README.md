@@ -261,8 +261,9 @@ a later create starts with it off.
 
 The state `always-on` does not mean the flag is set: a running T3 server gives
 it too. Read `always_on` and `t3` to tell them apart. T3 enabled with no server
-is `t3: "down"` with `state: "unknown"` (or `active` while a session runs).
-It has no state or reason of its own because released clients drop a record
+is `t3: "down"`. On a running workspace without the flag it comes with
+`state: "unknown"`, or `active` while a session runs. With the flag set the
+state is `always-on`, and without a running container it is `stopped`. It has no state or reason of its own because released clients drop a record
 with a value they do not know, while they ignore unknown fields; `unknown` is
 also what they can show without claiming that T3 is up or the flag is set.
 
@@ -303,7 +304,8 @@ once it has accumulated its idle timeout. It is off by default.
   enabled but down, meaning `<id>/aicoding/enabled` exists below
   `CATALOG_T3_ENVS_DIR` (default `~/devpod/t3-envs`, empty disables the check).
   `t3-stop` in the container removes that file, and the countdown then starts
-  from zero. Any error other than "not found" blocks the stop and is named in
+  from zero. Anything but a regular file there, and any error other than
+  "not found", blocks the stop and is named in
   the history note. The service warns at startup when the folder is missing,
   since every workspace then counts as not enabled.
 - Update the Docker proxy first (`dvw-docker-proxy`, see `deploy/docker-proxy.md`).

@@ -630,11 +630,11 @@ class DockerInspector:
             if report.tmux and report.tmux.sessions:
                 sample.signals["tmux_sessions"] = len(report.tmux.sessions)
             sample.signals["agents"] = len(report.agents) if report.agents is not None else None
-        # After every probe: `t3-start` writes the file before its server runs.
+        # Read as late as possible. A first `t3-start` writes the file only once
+        # its server is ready, so a server still starting can be missed.
         for sample in result:
-            sample.t3_enabled, why = t3_enabled(
+            sample.t3_enabled, sample.t3_error = t3_enabled(
                 self._settings.t3_envs_root, sample.workspace_id)
-            sample.note = sample.note or why
         return result
 
     # ---- fleet proof -------------------------------------------------------

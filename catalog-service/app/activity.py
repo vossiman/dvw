@@ -34,8 +34,13 @@ class ActivitySample:
     complete: bool = True
     # T3 switched on for this workspace on the host. None is unmeasured.
     t3_enabled: bool | None = None
+    t3_error: str | None = None
     sampled_at: float | None = None
     note: str | None = None
+
+    @property
+    def diagnosis(self) -> str | None:
+        return '; '.join(n for n in (self.note, self.t3_error) if n) or None
 
 
 class StopRecord(BaseModel):
@@ -74,6 +79,8 @@ class _Record:
     # (idle_start, idle_since wall, last idle observation, unknowns so far)
     # while an idle countdown is carried across unknown samples.
     carry: tuple | None = None
+    # Last T3 read error, kept across samples that did not read the file.
+    t3_error: str | None = None
 
 
 def _t3_state(s: ActivitySample) -> T3State:
@@ -191,22 +198,26 @@ class ActivityObserver:
                 carry = (*old.carry[:3], old.carry[3] + 1)
             if carry and carry[3] > UNKNOWN_TOLERANCE:
                 carry = None
-        self._record_change(old, view, s, observed_wall, continuous=continuous)
-        return _Record(view, observed, identity, policy, start, carry)
+        t3_error = s.t3_error
+        if old and s.t3_enabled is None and s.t3_error is None:
+            t3_error = old.t3_error
+        self._record_change(old, view, s, observed_wall, continuous=continuous,
+                            t3_error=t3_error)
+        return _Record(view, observed, identity, policy, start, carry, t3_error)
 
-    def _record_change(self, old, view, sample, at, *, continuous):
-        """One entry per state, reason, T3 or flag change, so a reset is diagnosable later.
+    def _record_change(self, old, view, sample, at, *, continuous, t3_error):
+        """One entry per state, reason, T3, T3 error or flag change, so a reset is diagnosable later.
 
         Counts and ids only; the same values the API already serves.
         """
-        def key(v):
-            return (v.state, tuple(v.reasons), v.t3, v.always_on)
-        detail = sample.note or ', '.join(f'{k}={v}' for k, v in sorted(view.signals.items()))
+        def key(v, error):
+            return (v.state, tuple(v.reasons), v.t3, v.always_on, error)
+        detail = sample.diagnosis or ', '.join(f'{k}={v}' for k, v in sorted(view.signals.items()))
         if view.t3 in ('running', 'down'):
             detail += f', t3={view.t3}'
         if view.always_on:
             detail += ', always_on=true'
-        if old and key(old.view) == key(view):
+        if old and key(old.view, old.t3_error) == key(view, t3_error):
             # A silent restart of an already-idle countdown: container identity
             # or policy changed, or the gap between samples was too long.
             if view.state != 'idle' or continuous:
@@ -223,7 +234,7 @@ class ActivityObserver:
                 at=at, workspace_id=view.workspace_id, event=event, state=view.state,
                 previous_state=old.view.state if old else None, reasons=list(view.reasons),
                 signals=dict(view.signals), idle_seconds=view.idle_seconds,
-                always_on=view.always_on, t3=view.t3, note=sample.note))
+                always_on=view.always_on, t3=view.t3, note=sample.diagnosis))
 
     def views(self, workspaces, *, now=None):
         now = time.monotonic() if now is None else now

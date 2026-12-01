@@ -49,7 +49,7 @@ def test_default_root_and_switching_the_check_off(monkeypatch):
 @pytest.mark.parametrize('ws_id', ['.', '..', '', 'a/b', '../w', '/etc', 'w\n', 'w\0'])
 def test_traversal_is_impossible_and_blocks(t3_envs, ws_id, monkeypatch):
     enable(t3_envs / 'x', '..')      # <root>/aicoding/enabled, what '.' would reach
-    monkeypatch.setattr(os, 'stat', lambda *a, **k: pytest.fail('touched the filesystem'))
+    monkeypatch.setattr(os, 'lstat', lambda *a, **k: pytest.fail('touched the filesystem'))
     assert t3_enabled(t3_envs, ws_id) == (None, 't3 enabled file: unsafe workspace id')
 
 
@@ -63,7 +63,7 @@ def test_dots_inside_an_id_are_fine(t3_envs):
 def test_every_other_stat_error_is_unknown(t3_envs, monkeypatch, code):
     def broken(*a, **k):
         raise OSError(code, 'secret detail')
-    monkeypatch.setattr(os, 'stat', broken)
+    monkeypatch.setattr(os, 'lstat', broken)
     enabled, why = t3_enabled(t3_envs, 'w')
     assert enabled is None and why.startswith('t3 enabled file: ') and 'secret' not in why
 
@@ -71,6 +71,16 @@ def test_every_other_stat_error_is_unknown(t3_envs, monkeypatch, code):
 def test_a_file_where_a_folder_belongs_is_unknown(t3_envs):
     (t3_envs / 'w').touch()
     assert t3_enabled(t3_envs, 'w') == (None, 't3 enabled file: NotADirectoryError')
+
+
+@pytest.mark.parametrize('make', [
+    lambda f: f.mkdir(), lambda f: os.mkfifo(f), lambda f: f.symlink_to('/nowhere'),
+    lambda f: f.symlink_to(__file__)])
+def test_only_a_regular_file_counts(t3_envs, make):
+    f = t3_envs / 'w' / 'aicoding' / 'enabled'
+    f.parent.mkdir(parents=True)
+    make(f)
+    assert t3_enabled(t3_envs, 'w') == (None, 't3 enabled file: not a regular file')
 
 
 @pytest.mark.skipif(os.geteuid() == 0, reason='root ignores permissions')
@@ -91,10 +101,16 @@ def test_inspector_reports_enabled_per_workspace(monkeypatch, t3_envs):
     assert s.t3_enabled is True and absent.t3_enabled is False
 
 
-def test_inspector_stat_error_becomes_the_note(monkeypatch, t3_envs):
+def test_inspector_stat_error_becomes_the_diagnosis(monkeypatch, t3_envs):
     (t3_envs / 'w').touch()
     s, = _inspector([container()], monkeypatch).activity_many(['w'])
-    assert s.t3_enabled is None and s.note == 't3 enabled file: NotADirectoryError'
+    assert s.t3_enabled is None and s.diagnosis == 't3 enabled file: NotADirectoryError'
+
+
+def test_probe_note_and_stat_error_are_both_kept(monkeypatch, t3_envs):
+    (t3_envs / 'w').touch()
+    s, = _inspector([container(partial=True)], monkeypatch).activity_many(['w'])
+    assert s.diagnosis == 'partial probe report; t3 enabled file: NotADirectoryError'
 
 
 async def test_file_written_between_the_pass_and_the_stop_blocks_it(monkeypatch, t3_envs):
@@ -216,6 +232,21 @@ def test_history_explains_t3_and_flag_changes(tmp_path):
     assert [(e.state, e.t3, e.always_on) for e in h.tail()] == [
         ('always-on', 'running', False), ('unknown', 'down', False),
         ('always-on', 'down', True), ('always-on', 'off', True), ('idle', 'off', False)]
+
+
+def test_a_changed_t3_error_is_one_event_even_when_the_state_stays_unknown(tmp_path):
+    h = ActivityHistory(tmp_path / 'h.jsonl')
+    o = ActivityObserver(history=h)
+    failed = dict(signals={}, note='no probe report')
+    denied = dict(t3_enabled=None, t3_error='t3 enabled file: PermissionError')
+    steps = [dict(failed), {**failed, **denied}, {**failed, **denied}, None,
+             {**failed, **denied}, denied, dict(failed)]
+    for i, kw in enumerate(steps):      # None: a pass without any sample
+        tick(o, i * 30, [] if kw is None else [sample(**kw)])
+    assert [(e.state, e.note) for e in h.tail()] == [
+        ('unknown', 'no probe report'),
+        ('unknown', 'no probe report; t3 enabled file: PermissionError'),
+        ('unknown', 'no probe report')]
 
 
 def test_history_written_before_these_fields_still_reads(tmp_path):
