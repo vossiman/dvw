@@ -135,3 +135,39 @@ EOF
   run grep -c 'SENTINEL-TOKEN-abc123' "$TMPDIR_T/ssh-argv"
   [ "$output" = "0" ]
 }
+
+@test "braces and brackets in a path stay one literal request" {
+  export DVW_CATALOG_SOCK="$TMPDIR_T/real.sock"
+  unset DVW_CATALOG_TOKEN
+  cat >"$TMPDIR_T/server.py" <<'EOF'
+import socket, sys
+path, log = sys.argv[1:]
+s = socket.socket(socket.AF_UNIX); s.bind(path); s.listen(5); s.settimeout(60)
+try:
+    done = False
+    while not done:
+        c, _ = s.accept()
+        while True:
+            line = c.recv(65536).split(b"\r\n")[0].decode()
+            if not line:
+                break
+            done = " /quit " in line
+            if not done:
+                open(log, "a").write(line + "\n")
+            c.sendall(b"HTTP/1.1 204 No Content\r\n\r\n")
+        c.close()
+except TimeoutError:
+    pass
+EOF
+  python3 "$TMPDIR_T/server.py" "$DVW_CATALOG_SOCK" "$TMPDIR_T/log" 3>&- &
+  for _ in $(seq 50); do [ -S "$DVW_CATALOG_SOCK" ] && break; sleep 0.1; done
+  source "$DVW_ROOT/lib/catalog-http-lib.sh"
+  run _catalog_req DELETE '/v1/workspaces/{alpha,beta}'
+  run _catalog_req DELETE '/v1/workspaces/x[1-3]'
+  run _catalog_req POST /quit
+  wait
+  run cat "$TMPDIR_T/log"
+  [ "${#lines[@]}" -eq 2 ]
+  [[ "${lines[0]}" == *'{alpha,beta}'* ]]
+  [[ "${lines[1]}" == *'x[1-3]'* ]]
+}

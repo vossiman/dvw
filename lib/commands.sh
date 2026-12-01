@@ -16,6 +16,10 @@ cmd_rm() {
     ui_error "usage: dvw rm <workspace-id> [--yes]"
     return 1
   fi
+  if ! catalog_workspace_id_valid "$id"; then
+    ui_error "not a workspace id: $id"
+    return 1
+  fi
   if ! catalog_workspace_get "$id" >/dev/null 2>&1; then
     ui_error "workspace not in catalog: $id"
     ui_info "(if it exists in DevPod but not the catalog, use \`devpod delete $id\` directly)"

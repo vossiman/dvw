@@ -70,3 +70,13 @@ setup() {
   [ "$status" -eq 1 ]
   echo "$output" | grep -q "aborted"
 }
+
+@test "cmd_rm refuses an id outside the catalog charset before any request" {
+  catalog_workspace_get() { echo "get:$1" >> "$BATS_TEST_TMPDIR/calls"; }
+  for id in '{w1,w2}' '[a-b]' . .. 'w1?x' 'w1/x'; do
+    run cmd_rm "$id" --yes < /dev/null
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"not a workspace id"* ]]
+  done
+  [ ! -e "$BATS_TEST_TMPDIR/calls" ]
+}
