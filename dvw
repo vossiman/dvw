@@ -124,6 +124,8 @@ main() {
       shift; cmd_rm "$@" ;;
     update)
       shift; cmd_update "$@" ;;
+    always-on)
+      shift; cmd_always_on "$@" ;;
     stop)
       shift; cmd_stop "$@" ;;
     start)
@@ -158,7 +160,7 @@ main() {
         exit "$tui_rc"
       else
         ui_error "the dvw TUI is unavailable — $(_dvw_tui_unavailable_reason)"
-        ui_info "subcommands: <id> | attach | push | pull | watch | clipd | new | rm | stop | start | recreate | pin-rebuild | update | status | doctor | audit | config | -l"
+        ui_info "subcommands: <id> | attach | push | pull | watch | clipd | new | rm | always-on | stop | start | recreate | pin-rebuild | update | status | doctor | audit | config | -l"
         exit 1
       fi ;;
     *)
