@@ -37,6 +37,8 @@ Success means:
 
 - No new CLI or TUI control for `always_on` or `idle_timeout_minutes`. They
   stay settable through the existing `PATCH /v1/workspaces/{id}` fields.
+  (Reversed for `always_on` on 2026-12-01, owner decision, DVW-36:
+  `dvw always-on` and the TUI menu. T3 enabled but down became exempt too.)
 - No stop of duplicate, orphaned or non-catalog containers.
 - No start, restart, kill or remove capability in the proxy.
 - No resource-based rules (CPU, memory). Idle is defined only by the probe
