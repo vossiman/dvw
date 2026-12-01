@@ -42,7 +42,8 @@ _catalog_req() {
   local url="http://localhost${path}"
   local raw rc
 
-  local -a curl_args=(-sS -X "$method" --unix-socket "$DVW_CATALOG_SOCK"
+  # --globoff: an id with {} or [] must never become several requests.
+  local -a curl_args=(-sS --globoff -X "$method" --unix-socket "$DVW_CATALOG_SOCK"
                       -w $'\n%{http_code}')
   # The credential goes over stdin as a curl config, never into argv: over ssh
   # the remote shell re-parses the command string, so an `-H "authorization:
